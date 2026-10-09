@@ -1,12 +1,15 @@
 {
   "name": "opsbox",
-  "version": "1.0.0",
-  "description": "",
+  "version": "0.1.1",
+  "description": "本地运维工具箱：SSH / 数据库 / Redis",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "wails dev",
+    "build": "powershell -ExecutionPolicy Bypass -File scripts/build-all.ps1",
+    "build:release": "powershell -ExecutionPolicy Bypass -File scripts/build-all.ps1 -NSIS",
+    "test": "go test ./..."
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["ssh", "database", "redis", "devops", "cli"],
+  "author": "opsbox",
   "license": "ISC"
 }

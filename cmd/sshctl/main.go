@@ -117,6 +117,109 @@ func sessionName(item sessionSummary) string {
 
 func newClient() (*cliapp.Client, error) { return cliapp.NewClient(serverURL) }
 
+// validateRemotePath 验证远端路径的合法性
+func validateRemotePath(remotePath string) error {
+	if remotePath == "" {
+		return cliapp.Exit(cliapp.ExitAPI, "远端路径不能为空")
+	}
+	if len(remotePath) > 4096 {
+		return cliapp.Exit(cliapp.ExitAPI, "远端路径过长(最大 4096 字符)")
+	}
+	if strings.ContainsRune(remotePath, 0) {
+		return cliapp.Exit(cliapp.ExitAPI, "远端路径包含非法字符(null 字节)")
+	}
+
+	// 检查是否是合法的远端路径格式
+	// 允许: 绝对路径 (/...), 波浪号家目录 (~...), 相对路径(不含 ..), Windows 绝对路径(C:/...)
+	if !strings.HasPrefix(remotePath, "/") && !strings.HasPrefix(remotePath, "~") {
+		// 检查是否是 Windows 绝对路径格式(如 C:/, D:/)
+		isWindowsPath := false
+		if len(remotePath) >= 2 && remotePath[1] == ':' {
+			letter := remotePath[0]
+			if (letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z') {
+				isWindowsPath = true
+			}
+		}
+
+		// 如果不是 Windows 路径,则按相对路径处理,检查不能包含 ..
+		if !isWindowsPath {
+			for _, segment := range strings.Split(remotePath, "/") {
+				if segment == ".." {
+					return cliapp.Exit(cliapp.ExitAPI, "相对路径不能包含 ..，请使用绝对路径")
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// validateLocalPath 验证本地路径的合法性
+func validateLocalPath(localPath string) error {
+	if localPath == "" {
+		return cliapp.Exit(cliapp.ExitAPI, "本地路径不能为空")
+	}
+	if strings.ContainsRune(localPath, 0) {
+		return cliapp.Exit(cliapp.ExitAPI, "本地路径包含非法字符(null 字节)")
+	}
+	return nil
+}
+
+// fixRemotePath 修正被 Git Bash (MSYS2) 错误转换的远端路径。
+// Git Bash 会将 /tmp、/home 等 Unix 路径转换为 Windows 本地路径,这个函数将其还原。
+func fixRemotePath(remotePath string) string {
+	// 在 Windows 上,检测是否被 Git Bash 错误转换
+	if len(remotePath) < 2 {
+		return remotePath
+	}
+
+	// 检测 Windows 绝对路径格式: C:/, D:/ 等
+	if remotePath[1] == ':' && (remotePath[0] >= 'A' && remotePath[0] <= 'Z' || remotePath[0] >= 'a' && remotePath[0] <= 'z') {
+		// 这是一个 Windows 路径,可能是被 Git Bash 转换的结果
+		// 尝试识别常见的路径转换模式并还原
+
+		// Git Bash 常见的路径转换:
+		// /tmp -> C:/Users/xxx/AppData/Local/Temp
+		// /home -> <Git安装目录>/home
+		// /usr -> <Git安装目录>/usr
+		// /etc -> <Git安装目录>/etc
+
+		normalized := strings.ReplaceAll(remotePath, "\\", "/")
+
+		// 检测 Windows Temp 目录 -> /tmp
+		if strings.Contains(normalized, "/AppData/Local/Temp/") {
+			// 提取 Temp 之后的路径部分
+			parts := strings.Split(normalized, "/AppData/Local/Temp/")
+			if len(parts) == 2 {
+				return "/tmp/" + parts[1]
+			}
+			// 如果路径就是 Temp 目录本身
+			if strings.HasSuffix(normalized, "/AppData/Local/Temp") {
+				return "/tmp"
+			}
+		}
+
+		// 检测 Git 安装目录下的 home、usr、etc 等
+		// 例如: D:/programx/Git/home/test.txt -> /home/test.txt
+		for _, unixDir := range []string{"home", "usr", "etc", "bin", "opt", "var"} {
+			pattern := "/" + unixDir + "/"
+			if idx := strings.Index(normalized, pattern); idx > 0 {
+				// 找到匹配,提取从该目录开始的部分
+				return "/" + normalized[idx+1:]
+			}
+			// 检查是否就是目录本身
+			if strings.HasSuffix(normalized, "/"+unixDir) {
+				return "/" + unixDir
+			}
+		}
+
+		// 如果无法识别转换模式,给出警告但保持原样
+		// 用户可能确实想要使用这个 Windows 路径(虽然这在远端服务器上很奇怪)
+	}
+
+	return remotePath
+}
+
 // resolveConnection 按名称（不区分大小写）或数字 id 找连接。
 func resolveConnection(ctx context.Context, client *cliapp.Client, ref string) (connection, error) {
 	var data struct {
@@ -306,7 +409,34 @@ audit 模式立即执行；approve 模式（或命中「动态命令强制审批
   sshctl exec prod --json -- cat /etc/os-release`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			command := strings.Join(args[1:], " ")
+			// 从 args 中提取可能被放在 -- 之后的标志参数
+			// 例如: exec 火山 -- ls -la --confirm-token Wuicbiw
+			commandArgs := args[1:]
+			for i := 0; i < len(commandArgs); i++ {
+				arg := commandArgs[i]
+				// 检查是否是 --confirm-token 标志
+				if arg == "--confirm-token" && i+1 < len(commandArgs) {
+					if confirmToken == "" {
+						confirmToken = commandArgs[i+1]
+					}
+					// 从命令参数中移除这两个参数
+					commandArgs = append(commandArgs[:i], commandArgs[i+2:]...)
+					i-- // 调整索引
+					continue
+				}
+				// 检查 --confirm-token=value 格式
+				if strings.HasPrefix(arg, "--confirm-token=") {
+					if confirmToken == "" {
+						confirmToken = strings.TrimPrefix(arg, "--confirm-token=")
+					}
+					// 从命令参数中移除这个参数
+					commandArgs = append(commandArgs[:i], commandArgs[i+1:]...)
+					i-- // 调整索引
+					continue
+				}
+			}
+
+			command := strings.Join(commandArgs, " ")
 			if strings.TrimSpace(command) == "" {
 				return cliapp.Exit(cliapp.ExitAPI, "命令不能为空")
 			}
@@ -447,6 +577,18 @@ func uploadCommand() *cobra.Command {
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			localPath, remotePath := args[1], args[2]
+
+			// 验证本地路径
+			if err := validateLocalPath(localPath); err != nil {
+				return err
+			}
+
+			// 修正并验证远端路径
+			remotePath = fixRemotePath(remotePath)
+			if err := validateRemotePath(remotePath); err != nil {
+				return err
+			}
+
 			file, err := os.Open(localPath)
 			if err != nil {
 				return cliapp.Exit(cliapp.ExitAPI, "打开本地文件失败: %v", err)
@@ -553,6 +695,18 @@ func downloadCommand() *cobra.Command {
 		Args:  cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			remotePath, localPath := args[1], args[2]
+
+			// 修正并验证远端路径
+			remotePath = fixRemotePath(remotePath)
+			if err := validateRemotePath(remotePath); err != nil {
+				return err
+			}
+
+			// 验证本地路径
+			if err := validateLocalPath(localPath); err != nil {
+				return err
+			}
+
 			client, err := newClient()
 			if err != nil {
 				return err
