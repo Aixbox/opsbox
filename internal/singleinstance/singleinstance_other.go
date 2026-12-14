@@ -1,4 +1,4 @@
-//go:build !windows && !darwin
+//go:build bindings || (!windows && !darwin)
 
 package singleinstance
 

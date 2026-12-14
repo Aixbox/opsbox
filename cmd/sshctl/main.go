@@ -1,13 +1,10 @@
 // sshctl 是给 AI（及人）用的 SSH 运维 CLI：执行、传输与审计都在本地 opsbox 服务里。
 //
 //	sshctl connections list               # 列出可用连接
-//	sshctl sessions list                  # 列出已打开的终端（只有这些能操作）
+//	sshctl sessions list                  # 列出已打开的终端
 //	sshctl exec prod -- df -h             # 在已打开终端的连接上执行，退出码透传
 //	sshctl upload prod ./a.tgz /tmp/a.tgz # SFTP 上传 / 下载
 //	sshctl shell prod                     # 接入已打开的终端（给人用）
-//
-// 会话即授权：命令在你于 opsbox 窗口打开的终端会话所属的 SSH 连接上另开通道执行，命令与输出实时回显进那个终端；
-// 连接没有打开的终端时一律拒绝，用户结束终端即刻失权。CLI 不能自己新建会话。
 //
 // 退出码：0 成功；远端命令退出码原样透传；2 被黑名单拦截 / 被拒绝 / 等待批准超时 / 无可用会话；3 远端超时；4 本地服务 API 错误；
 // 5 该命令需要平台审批且尚未取得用户确认（先向用户展示命令并获得确认，再带 --confirm-token 重跑，见错误输出指引）。
@@ -94,7 +91,6 @@ type sessionInfo struct {
 	Ticket    string `json:"ticket"`
 }
 
-// sessionSummary 是「已打开的终端会话」列表项。会话即授权：列表里没有的连接，exec / 传输都会被拒。
 type sessionSummary struct {
 	SessionID      string    `json:"sessionId"`
 	Seq            int64     `json:"seq"`
@@ -114,8 +110,6 @@ func sessionName(item sessionSummary) string {
 }
 
 // ---- helpers ----
-
-func newClient() (*cliapp.Client, error) { return cliapp.NewClient(serverURL) }
 
 // validateRemotePath 验证远端路径的合法性
 func validateRemotePath(remotePath string) error {
@@ -252,12 +246,12 @@ func waitForCommand(ctx context.Context, client *cliapp.Client, id int64, wait t
 			return outcome{}, err
 		}
 		switch result.Status {
-		case "pending", "approved", "running":
+		case "pending", "running":
 			if wait <= 0 || time.Now().After(deadline) {
 				return result, nil
 			}
 			if !announced && result.Status == "pending" {
-				fmt.Fprintf(stderr, "命令 #%d 等待批准（请在 opsbox 窗口「SSH → 待批准」中处理）…\n", id)
+				fmt.Fprintf(stderr, "命令 #%d 等待批准（请在 opsbox「SSH → 待批准」或 Windows 通知中处理）…\n", id)
 				announced = true
 			}
 			if err := cliapp.Sleep(ctx, 3*time.Second); err != nil {
@@ -355,7 +349,7 @@ func connectionsCommand() *cobra.Command {
 		Short:   "列出可用的 SSH 连接",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -389,15 +383,15 @@ func execCommand() *cobra.Command {
 	var sessionID, confirmToken string
 	cmd := &cobra.Command{
 		Use:   "exec <连接名> -- <命令...>",
-		Short: "在已打开终端会话的连接上执行一条命令",
-		Long: `命令在你于 opsbox 窗口打开的终端会话所属的 SSH 连接上另开一个通道执行——命令与输出会实时回显进那个终端，
+		Short: "自动打开对应终端并执行一条 SSH 命令",
+		Long: `自动启动或唤起 opsbox，在目标连接最近活跃的终端上另开通道执行——命令与输出会实时回显进那个终端，
 你能看到 AI 做了什么；命令有独立的 shell，不受终端前台正在跑什么（vim / top）影响，也不共享它的 cwd / 环境变量。
-因此该连接必须先有一个打开着的终端（sshctl sessions list 查看），否则直接拒绝。
+没有终端时自动申请新建，approve 策略仍需批准；--session 指定的终端必须已经存在。
 audit 模式立即执行；approve 模式（或命中「动态命令强制审批」）需要先通过审批预检（见下），提交后进入待批队列并等待（--wait）。
 
 审批协议（AI agent 必读）：需审批的命令直接执行会返回退出码 5 并给出预检令牌——
-先向用户完整展示这条命令与影响，取得明确确认后，原样重跑并加 --confirm-token <令牌>；
-命令随后进入待批队列，用户在 opsbox 窗口「SSH → 待批准」批准后才会执行。
+请主动触发交互式选择框（Ask User / User Input），展示连接、完整命令及影响，提供「确认提交 / 取消」。
+仅在用户明确确认后原样重跑并加 --confirm-token <令牌>；用户在 opsbox「SSH → 待批准」或 Windows 通知中批准后才会执行。
 --check 只预检不执行：不跑命令也能拿到判定结果与预检令牌（无副作用）。
 长任务不要加大 --timeout，改为在服务器上 nohup 后台运行并轮询日志。`,
 		Example: `  sshctl sessions list                  # 先看有哪些终端开着
@@ -440,7 +434,7 @@ audit 模式立即执行；approve 模式（或命中「动态命令强制审批
 			if strings.TrimSpace(command) == "" {
 				return cliapp.Exit(cliapp.ExitAPI, "命令不能为空")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -457,17 +451,11 @@ audit 模式立即执行；approve 模式（或命中「动态命令强制审批
 			if timeout > 0 {
 				body["timeoutSeconds"] = int(timeout.Seconds())
 			}
-			if sessionID != "" {
-				body["sessionId"] = sessionID
-			}
 			if confirmToken != "" {
 				body["confirmToken"] = confirmToken
 			}
 			var result outcome
-			if _, err := client.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/ssh/connections/%d/exec", conn.ID), body, &result); err != nil {
-				if cliapp.IsCheckRequired(err) {
-					return cliapp.ReportCheckRequired(err, "--confirm-token", cmd.ErrOrStderr())
-				}
+			if err := client.Submit(ctx, "ssh", conn.ID, sessionID, wait, body, &result, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			if result.Status == "pending" {
@@ -503,7 +491,7 @@ func statusCommand() *cobra.Command {
 			if err != nil || id < 1 {
 				return cliapp.Exit(cliapp.ExitAPI, "命令 ID 无效")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -601,7 +589,7 @@ func uploadCommand() *cobra.Command {
 			if chunkSize < 1 {
 				chunkSize = defaultChunkSize
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -611,6 +599,9 @@ func uploadCommand() *cobra.Command {
 				return err
 			}
 			stderr := cmd.ErrOrStderr()
+			if _, err := client.FocusSession(ctx, "ssh", conn.ID, "", wait, stderr); err != nil {
+				return err
+			}
 			// 断点续传：远端已有且大小匹配前缀时续传；否则覆盖重传
 			offset := int64(0)
 			var remoteModTime int64
@@ -707,13 +698,16 @@ func downloadCommand() *cobra.Command {
 				return err
 			}
 
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			conn, err := resolveConnection(ctx, client, args[0])
 			if err != nil {
+				return err
+			}
+			if _, err := client.FocusSession(ctx, "ssh", conn.ID, "", wait, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			offset := int64(0)
@@ -780,16 +774,14 @@ func shellCommand() *cobra.Command {
 	var sessionID string
 	cmd := &cobra.Command{
 		Use:   "shell <连接名>",
-		Short: "接入一条已打开的交互式终端（给人用；AI 请用 exec）",
-		Long: `接入 opsbox 窗口已经打开的终端会话，与窗口共享同一个 shell（双方都能看到对方的输入输出）。
-CLI 不能自己新建会话：开终端的权力留在 opsbox 窗口，这样「AI 只能操作我正开着的终端」这条约束才成立。
-没有可接入的会话时，先在 opsbox 窗口「SSH → 终端」打开对应连接。`,
+		Short: "接入交互式终端（给人用；AI 请用 exec）",
+		Long:  `自动打开对应终端并与 opsbox 窗口共享同一个 shell，双方都能看到对方的输入输出。`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
 				return cliapp.Exit(cliapp.ExitAPI, "shell 需要在真实终端里运行；非交互场景请用 exec")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -798,11 +790,11 @@ CLI 不能自己新建会话：开终端的权力留在 opsbox 窗口，这样�
 			if err != nil {
 				return err
 			}
-			cols, rows, _ := term.GetSize(int(os.Stdout.Fd()))
-			body := map[string]any{"rows": rows, "cols": cols}
-			if sessionID != "" {
-				body["sessionId"] = sessionID
+			selected, err := client.FocusSession(ctx, "ssh", conn.ID, sessionID, 5*time.Minute, cmd.ErrOrStderr())
+			if err != nil {
+				return err
 			}
+			body := map[string]any{"sessionId": selected}
 			var info sessionInfo
 			if _, err := client.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/ssh/connections/%d/sessions", conn.ID), body, &info); err != nil {
 				return err
@@ -817,17 +809,16 @@ CLI 不能自己新建会话：开终端的权力留在 opsbox 窗口，这样�
 	return cmd
 }
 
-// sessionsCommand 列出当前已打开的终端会话——CLI 能操作哪些连接，看这里。
 func sessionsCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "sessions", Short: "终端会话"}
 	var asJSON bool
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "列出已打开的终端会话（只有这些连接能被 exec / 传输操作）",
+		Short:   "列出已打开的终端会话",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -841,7 +832,7 @@ func sessionsCommand() *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(data.Items)
 			}
 			if len(data.Items) == 0 {
-				fmt.Fprintln(cmd.ErrOrStderr(), "没有已打开的终端会话。请先在 opsbox 窗口「SSH → 终端」打开一个连接的终端。")
+				fmt.Fprintln(cmd.ErrOrStderr(), "暂无终端会话。用 sshctl connections list 查看连接，执行时自动打开。")
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)

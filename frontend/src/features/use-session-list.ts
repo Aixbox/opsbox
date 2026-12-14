@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "~/features/shared";
+import type { SessionTarget } from "~/lib/api/desktop";
 
 /** 会话列表项的公共字段（SSH 终端 / Redis / SQL 控制台的 SessionSummary 都满足） */
 export interface SessionListItem {
@@ -52,6 +53,7 @@ export function shouldAutoCreate(input: {
 }
 
 export interface SessionListOptions<T extends SessionListItem> {
+  focus?: SessionTarget | null;
   queryKey: readonly unknown[];
   list: (signal?: AbortSignal) => Promise<{ items: T[] }>;
   /** 新建会话，返回 sessionId。SSH 在 approve 策略下会在这里一直等到批准 */
@@ -85,10 +87,11 @@ export function useSessionList<T extends SessionListItem>(options: SessionListOp
   const query = useQuery({
     queryKey: options.queryKey,
     queryFn: ({ signal }) => optionsRef.current.list(signal),
+    refetchOnMount: "always",
     refetchInterval: 5_000,
   });
   const { refetch, isSuccess, isFetchedAfterMount } = query;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(options.focus?.sessionId ?? null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   // 用户刚主动结束过会话：此时列表变空是用户要的，不自动补（恢复非空后解除）
@@ -101,14 +104,25 @@ export function useSessionList<T extends SessionListItem>(options: SessionListOp
   // 就退回最近活跃的那个。如果等副作用再纠正，会话被结束后的那一帧 activeId 指向已消失的会话，
   // 标签栏会先卸载再重建，闪一下。
   const activeId = useMemo(() => {
+    if (options.focus && !isFetchedAfterMount) return null;
     if (selectedId && items.some((item) => item.sessionId === selectedId)) return selectedId;
     return pickMostRecent(items)?.sessionId ?? null;
-  }, [items, selectedId]);
+  }, [items, selectedId, options.focus, isFetchedAfterMount]);
 
   // 把推导出的回退结果落进状态：之后别的会话变得更活跃时，当前会话不会跟着跳
   useEffect(() => {
-    if (isSuccess && activeId !== selectedId) setSelectedId(activeId);
-  }, [isSuccess, activeId, selectedId]);
+    if (isSuccess && isFetchedAfterMount && activeId !== selectedId) setSelectedId(activeId);
+  }, [isSuccess, isFetchedAfterMount, activeId, selectedId]);
+
+  useEffect(() => {
+    const requested = options.focus?.sessionId;
+    if (!requested) return;
+    let current = true;
+    void refetch({ cancelRefetch: false }).then(({ data }) => {
+      if (current && data?.items.some((item) => item.sessionId === requested)) setSelectedId(requested);
+    });
+    return () => { current = false; };
+  }, [options.focus, refetch]);
 
   const create = useCallback(async () => {
     setCreating(true);

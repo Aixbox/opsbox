@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
+	"opsbox/internal/api/localui"
 	"opsbox/internal/api/response"
 	"opsbox/internal/platform/opscheck"
 	"opsbox/internal/platform/sshx"
@@ -69,8 +70,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	g.GET("/connections/:id/sessions/:sid/ws", h.sessionWS)
 	g.GET("/commands/:id", h.getCommand)
 	g.GET("/pending-commands", h.listPending)
-	g.POST("/commands/:id/approve", h.approve)
-	g.POST("/commands/:id/reject", h.reject)
+	g.POST("/commands/:id/approve", localui.Require, h.approve)
+	g.POST("/commands/:id/reject", localui.Require, h.reject)
 	g.GET("/exec-logs", h.listLogs)
 	g.GET("/settings", h.getSettings)
 	g.PUT("/settings", h.updateSettings)
@@ -80,25 +81,6 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 
 func currentUser(c *gin.Context) int64 {
 	return localUserID
-}
-
-// requestSource 区分操作来源（cli / web）：浏览器请求（Wails WebView / dev 页面）带 Origin 头，
-// CLI / 脚本没有。originGuard 已在服务器侧拒掉非本地来源，这里只做本地区分。
-func requestSource(c *gin.Context) string {
-	if c.Request.Header.Get("Origin") == "" {
-		return "cli"
-	}
-	return "web"
-}
-
-// requireWebUI 审批操作只允许 UI（带 Origin 的浏览器请求）触发：CLI 不能批准自己提交的
-// 写操作——批准权必须握在用户手里，这是审批队列的人机分离闸门。
-func requireWebUI(c *gin.Context) bool {
-	if requestSource(c) == "web" {
-		return true
-	}
-	response.Error(c, http.StatusForbidden, "FORBIDDEN", "审批操作请在 opsbox 窗口中完成；CLI 不能批准自己提交的操作", nil)
-	return false
 }
 
 func parseID(c *gin.Context, name string) (int64, bool) {
@@ -267,7 +249,7 @@ func (h *Handler) exec(c *gin.Context) {
 	if !bind(c, &input) {
 		return
 	}
-	input.Source = requestSource(c)
+	input.Source = localui.Source(c)
 	budget := time.Duration(input.TimeoutSeconds) * time.Second
 	if budget <= 0 || budget > maxExecTimeout*time.Second {
 		budget = maxExecTimeout * time.Second
@@ -326,9 +308,6 @@ func (h *Handler) listPending(c *gin.Context) {
 }
 
 func (h *Handler) approve(c *gin.Context) {
-	if !requireWebUI(c) {
-		return
-	}
 	id, ok := parseID(c, "id")
 	if !ok {
 		return
@@ -487,8 +466,6 @@ type sessionRequest struct {
 	SessionID string `json:"sessionId"`
 }
 
-// openSession 开终端会话。CLI 令牌只能接入已有会话，不能新建——否则「必须先打开终端」
-// 这道门禁自己就能被 CLI 绕过（开一个会话再往里执行命令）。开会话的权力留在浏览器端。
 func (h *Handler) openSession(c *gin.Context) {
 	id, ok := parseID(c, "id")
 	if !ok {
@@ -496,6 +473,15 @@ func (h *Handler) openSession(c *gin.Context) {
 	}
 	var input sessionRequest
 	if c.Request.ContentLength != 0 && !bind(c, &input) {
+		return
+	}
+	if localui.Source(c) == "cli" {
+		info, err := h.service.AttachExisting(currentUser(c), id, input.SessionID)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		response.JSON(c, http.StatusOK, "OK", "success", info)
 		return
 	}
 	extendDeadline(c, 30*time.Second)

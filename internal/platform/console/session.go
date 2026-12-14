@@ -1,5 +1,5 @@
 // Package console 是 Redis / SQL 的「控制台会话」：与 SSH 的 PTY 会话同一心智模型——
-// 会话打开即授权、关闭即失权，CLI 的每一次操作都广播给正在看的 Web 面板。
+// CLI 的每一次操作都广播给正在看的 Web 面板。
 //
 // 与 SSH 的区别：Redis / SQL 没有 PTY，命令仍走各自 service 的正常执行路径，
 // 会话只承担两件事：授权凭据 + 操作广播。
@@ -126,6 +126,18 @@ func (m *Manager) Create(connectionID, userID int64) *Session {
 	m.sessions[s.ID] = s
 	m.mu.Unlock()
 	return s
+}
+
+func (m *Manager) Ensure(connectionID, userID int64, sessionID string) (string, error) {
+	for _, session := range m.FindByConnection(connectionID, userID) {
+		if sessionID == "" || sessionID == session.ID {
+			return session.ID, nil
+		}
+	}
+	if sessionID != "" {
+		return "", ErrSessionNotFound
+	}
+	return m.Create(connectionID, userID).ID, nil
 }
 
 // Get 返回会话；不存在返回 ErrSessionNotFound。

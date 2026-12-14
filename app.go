@@ -38,6 +38,11 @@ type App struct {
 	server   *api.Server
 	dataDir  string
 	quitting bool
+	focusMu  sync.Mutex
+	focus    api.SessionTarget
+
+	stopNotifications context.CancelFunc
+	testNotification  func() error
 
 	// cfgMu 保护 cfg（含 closeAction）：beforeClose 由 Wails 线程读，
 	// SetCloseAction 由前端绑定调用写，并发发生。
@@ -52,7 +57,8 @@ func NewApp() *App { return &App{} }
 type config struct {
 	Secret string `json:"secret"`
 	// CloseAction 点 X 关窗行为："tray"（默认，隐藏到托盘）或 "exit"（退出应用）。
-	CloseAction string `json:"closeAction,omitempty"`
+	CloseAction                  string `json:"closeAction,omitempty"`
+	DisableApprovalNotifications bool `json:"disableApprovalNotifications,omitempty"`
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -96,6 +102,10 @@ func (a *App) startup(ctx context.Context) {
 		log.Error("listen 127.0.0.1", "error", err)
 		return
 	}
+	a.server = server
+	server.SetShowUI(func() { a.showWindow(ctx) })
+	server.SetShowSession(a.focusSession)
+	a.startApprovalNotifications(ctx)
 	go func() {
 		if err := server.Serve(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("api server exited", "error", err)
@@ -104,9 +114,11 @@ func (a *App) startup(ctx context.Context) {
 	// RunBackground 内部是三个永不返回的后台循环（会话回收等），
 	// 必须异步启动：同步调用会卡死 startup，导致托盘/发现文件永远不初始化。
 	go server.RunBackground(ctx)
-	a.server = server
-	// 二启进程经 POST /ui/show 唤出窗口（Docker Desktop 行为：再点一次 exe = 弹窗口）
-	server.SetShowUI(func() { a.showWindow(ctx) })
+	if executable, err := os.Executable(); err == nil {
+		if err := os.WriteFile(filepath.Join(dataDir, "desktop.path"), []byte(executable), 0o600); err != nil {
+			log.Warn("record desktop path", "error", err)
+		}
+	}
 	a.writeDiscoveryFile(server.Port())
 	// 托盘常驻：关窗最小化后由托盘唤回；开机自启开关也挂在托盘菜单。
 	if err := tray.Start(tray.Hooks{
@@ -123,8 +135,24 @@ func (a *App) startup(ctx context.Context) {
 
 // showWindow 显示并聚焦主窗口（托盘唤回、二启唤醒共用）。
 func (a *App) showWindow(ctx context.Context) {
-	wailsruntime.WindowUnminimise(ctx)
+	if wailsruntime.WindowIsMinimised(ctx) {
+		wailsruntime.WindowUnminimise(ctx)
+	}
 	wailsruntime.WindowShow(ctx)
+}
+
+func (a *App) focusSession(target api.SessionTarget) {
+	a.focusMu.Lock()
+	a.focus = target
+	a.focusMu.Unlock()
+	a.showWindow(a.ctx)
+	wailsruntime.EventsEmit(a.ctx, "opsbox:session")
+}
+
+func (a *App) SessionTarget() api.SessionTarget {
+	a.focusMu.Lock()
+	defer a.focusMu.Unlock()
+	return a.focus
 }
 
 // ---- 自定义标题栏的窗口控制绑定（无边框模式下系统标题栏按钮不再存在）----
@@ -165,6 +193,9 @@ func (a *App) closeAction() string {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.stopNotifications != nil {
+		a.stopNotifications()
+	}
 	tray.Stop()
 	if a.server != nil {
 		_ = a.server.Shutdown(ctx)
@@ -235,12 +266,46 @@ type AppSettings struct {
 	// CloseAction 点 X 关窗行为："tray" 隐藏到托盘 / "exit" 退出应用。
 	CloseAction string `json:"closeAction"`
 	// Autostart 是否已注册开机自启（读注册表实际状态，与托盘菜单同一开关）。
-	Autostart bool `json:"autostart"`
+	Autostart             bool  `json:"autostart"`
+	ApprovalNotifications *bool `json:"approvalNotifications,omitempty"`
 }
 
 // GetAppSettings 读取应用偏好。
 func (a *App) GetAppSettings() AppSettings {
-	return AppSettings{CloseAction: a.closeAction(), Autostart: tray.Autostart()}
+	settings := AppSettings{CloseAction: a.closeAction(), Autostart: tray.Autostart()}
+	if a.testNotification != nil {
+		enabled := a.approvalNotificationsEnabled()
+		settings.ApprovalNotifications = &enabled
+	}
+	return settings
+}
+
+func (a *App) approvalNotificationsEnabled() bool {
+	a.cfgMu.Lock()
+	defer a.cfgMu.Unlock()
+	return !a.cfg.DisableApprovalNotifications
+}
+
+func (a *App) SetApprovalNotifications(enabled bool) error {
+	a.cfgMu.Lock()
+	defer a.cfgMu.Unlock()
+	if a.cfgPath == "" || a.testNotification == nil {
+		return errors.New("Windows 审批通知不可用")
+	}
+	updated := a.cfg
+	updated.DisableApprovalNotifications = !enabled
+	if err := saveConfig(a.cfgPath, updated); err != nil {
+		return err
+	}
+	a.cfg = updated
+	return nil
+}
+
+func (a *App) TestApprovalNotification() error {
+	if a.testNotification == nil {
+		return errors.New("Windows 审批通知不可用")
+	}
+	return a.testNotification()
 }
 
 // SetCloseAction 设置点 X 关窗行为并持久化到 config.json，即时生效（下次关窗即按新值走）。

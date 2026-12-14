@@ -26,7 +26,17 @@ type SessionSummary struct {
 	LastSeenAt     time.Time `json:"lastSeenAt"`
 }
 
-// OpenSession 打开一条控制台会话：会话即授权，此后 CLI / Web 才能在该连接上执行命令。
+func (s *Service) EnsureSession(ctx context.Context, connectionID int64, sessionID string) (string, error) {
+	conn, err := s.GetConnection(ctx, connectionID)
+	if err != nil {
+		return "", err
+	}
+	if !conn.Enabled {
+		return "", ErrDisabled
+	}
+	return s.sessions.Ensure(connectionID, localUserID, sessionID)
+}
+
 func (s *Service) OpenSession(ctx context.Context, userID, connectionID int64) (SessionInfo, error) {
 	conn, err := s.GetConnection(ctx, connectionID)
 	if err != nil {

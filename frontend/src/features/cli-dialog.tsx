@@ -121,8 +121,9 @@ export function CliDialog({ onClose }: { onClose: () => void }) {
                   <div className="rounded-xl border border-separator bg-surface-secondary p-3 text-xs leading-5 text-muted">
                     <p className="font-medium text-foreground">AI 使用要点（完整指南见仓库 docs/cli.md）</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
-                      <li>会话即授权：只有你在窗口里打开的终端 / 控制台能被 CLI 操作。</li>
-                      <li>需审批的写操作返回退出码 5 + 预检令牌：AI 先向你展示命令，确认后带 --confirm-token 重提，进入待批准队列。</li>
+                      <li>CLI 自动启动应用并打开对应终端 / 控制台。结束会话后仍可重新打开；要停止访问请停用连接。</li>
+                      <li>把「连接」页底部的提示词复制给 Agent，即可直接使用 CLI，无需额外配置。</li>
+                      <li>提示词会引导 Agent 触发交互式选择框（Ask User / User Input）。确认提交后，仍需你在 opsbox 或 Windows 通知中批准。</li>
                       <li>退出码：0 成功；1 远端失败；2 被拦截/拒绝；3 超时；4 服务不可达；5 需审批确认。</li>
                     </ul>
                   </div>

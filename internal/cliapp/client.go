@@ -84,15 +84,15 @@ type Client struct {
 }
 
 // NewClient 构造客户端。地址优先级：--url 参数 → OPSBOX_URL 环境变量 → 发现文件 → 端口探测。
-func NewClient(urlOverride string) (*Client, error) {
+func NewClient(ctx context.Context, urlOverride string) (*Client, error) {
 	baseURL := strings.TrimSpace(urlOverride)
 	if baseURL == "" {
 		baseURL = strings.TrimSpace(os.Getenv("OPSBOX_URL"))
 	}
 	if baseURL == "" {
-		discovered, err := DiscoverBaseURL()
+		discovered, err := discoverOrStart(ctx)
 		if err != nil {
-			return nil, Exit(ExitAPI, "未发现本地 opsbox 服务：请先启动 opsbox 桌面应用，或用 --url 指定地址")
+			return nil, Exit(ExitAPI, "%v", err)
 		}
 		baseURL = discovered
 	}
@@ -140,29 +140,49 @@ func readDiscoveryPort() int {
 //
 // 两条路径都以 /healthz 的 app 身份校验为准，杜绝误连其他本地服务。
 func DiscoverBaseURL() (string, error) {
-	probe := &http.Client{Timeout: 1200 * time.Millisecond}
-	candidates := make([]string, 0, PortScanCount+1)
-	if port := readDiscoveryPort(); port > 0 {
-		candidates = append(candidates, fmt.Sprintf("http://127.0.0.1:%d", port))
+	return discover(context.Background())
+}
+
+func discover(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	port := readDiscoveryPort()
+	if base := probePort(ctx, port); base != "" {
+		return base, nil
 	}
-	for offset := 0; offset < PortScanCount; offset++ {
-		candidates = append(candidates, fmt.Sprintf("http://127.0.0.1:%d", PreferredBasePort+offset))
+	results := make(chan string, PortScanCount)
+	for offset := range PortScanCount {
+		go func() { results <- probePort(ctx, PreferredBasePort+offset) }()
 	}
-	var lastErr error
-	for _, base := range candidates {
-		response, err := probe.Get(base + "/healthz")
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		var info healthInfo
-		err = json.NewDecoder(io.LimitReader(response.Body, 4<<10)).Decode(&info)
-		response.Body.Close()
-		if err == nil && info.App == "opsbox" {
+	for range PortScanCount {
+		if base := <-results; base != "" {
 			return base, nil
 		}
 	}
-	return "", lastErr
+	return "", errors.New("未发现本地 opsbox 服务")
+}
+
+func probePort(ctx context.Context, port int) string {
+	if port == 0 {
+		return ""
+	}
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	probe := &http.Client{Timeout: 1200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/healthz", nil)
+	if err != nil {
+		return ""
+	}
+	response, err := probe.Do(request)
+	if err != nil {
+		return ""
+	}
+	defer response.Body.Close()
+	var info healthInfo
+	err = json.NewDecoder(io.LimitReader(response.Body, 4<<10)).Decode(&info)
+	if err == nil && response.StatusCode == http.StatusOK && info.App == "opsbox" && info.Status == "ok" {
+		return base
+	}
+	return ""
 }
 
 type envelope struct {

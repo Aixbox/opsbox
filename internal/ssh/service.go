@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"opsbox/internal/platform/console"
+	"opsbox/internal/platform/opscheck"
 	"opsbox/internal/platform/security"
 	"opsbox/internal/platform/sshx"
 )
@@ -94,6 +95,8 @@ type Service struct {
 	sessions *sshx.SessionManager
 	tickets  *console.TicketStore
 	log      *slog.Logger
+
+	OnPending opscheck.PendingHandler
 }
 
 // sessionIdle 是终端会话的回收阈值：无人接入且没有任何 IO 超过这么久才收掉。

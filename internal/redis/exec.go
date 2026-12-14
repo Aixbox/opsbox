@@ -218,7 +218,7 @@ func approvalCheck(connectionID int64, args []string, cipher *security.TokenCiph
 		Action:   opscheck.ActionApproval,
 		Reason:   reason,
 		Token:    opscheck.Token(cipher, checkScope, connectionID, argsKey(args)),
-		Guidance: opscheck.GuidanceFor(opscheck.ActionApproval, "redisctl", "Redis → 待批准操作", reason),
+		Guidance: opscheck.GuidanceFor(opscheck.ActionApproval, "redisctl", "Redis → 待批准命令", reason),
 	}
 }
 
@@ -538,7 +538,7 @@ func (s *Service) insertLog(ctx context.Context, connectionID, userID int64, com
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	return s.OnPending.AfterInsert(result, "redis", status, connectionID, now)
 }
 
 func (s *Service) finishLog(ctx context.Context, logID int64, outcome ExecOutcome) {

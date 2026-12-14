@@ -207,7 +207,7 @@ export function ConnectionDrawer({
                   onChange={(remark) => setInput({ ...input, remark })}
                   maxLength={500}
                 />
-                <Toggle label="启用" selected={input.enabled} onChange={(enabled) => setInput({ ...input, enabled })} />
+                <Toggle label="启用" description="启用后，本机 CLI 可按审批策略自动打开终端。" selected={input.enabled} onChange={(enabled) => setInput({ ...input, enabled })} />
                 <TestConnectionButton
                   onTest={testConnection}
                   disabled={pending}

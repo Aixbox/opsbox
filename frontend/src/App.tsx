@@ -1,8 +1,10 @@
 import { Tabs } from "@heroui/react";
 import { Button } from "@heroui/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Settings2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import { SessionFocus, useSessionDrawer } from "~/features/session-focus";
+import { desktopApi, type SessionTarget } from "~/lib/api/desktop";
 import { AppSettingsDialog } from "~/features/app-settings-dialog";
 import { CliDialog } from "~/features/cli-dialog";
 import { TitleBar } from "~/features/title-bar";
@@ -49,7 +51,7 @@ function SshPage() {
   });
   const actions = useSshActions();
   const [editor, setEditor] = useState<SshConnection | "new" | null>(null);
-  const [terminal, setTerminal] = useState<SshConnection | null>(null);
+  const { connection: terminal, focus, open: setTerminal } = useSessionDrawer("ssh", connections.data?.items);
   const [exec, setExec] = useState<SshConnection | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -200,21 +202,19 @@ function SshPage() {
             在上方「添加连接」配置服务器（密码或私钥均以 AES-256-GCM 加密保存在本机数据库，不会明文落盘，也永不下发给 AI Agent）；
           </li>
           <li>
-            点「终端」打开会话——会话即授权：AI Agent 只能操作已打开会话的连接，关掉会话即刻失权；
+            CLI 自动打开或复用已启用连接的终端。逐条审批策略下，新建终端和执行命令分别需要批准；
           </li>
           <li>
             右上角「AI CLI」一键安装命令行工具（装完重开终端），让 AI Agent（Claude Code 等）通过 sshctl 操控服务器，如：
             sshctl exec 连接名 -- df -h；完整用法与审批协议见仓库内 docs/cli.md；
           </li>
           <li>
-            逐条审批策略下，Agent 的写操作要先拿预检令牌并征得你确认，重提后进入页面顶部「待批准操作」，你批准后才真正执行（CLI 无法自批自审）；
+            需审批的命令经你确认提交后，在「待批准操作」或 Windows 通知中批准才会执行。新建终端和文件传输也会按策略单独提醒；
           </li>
           <li>每条命令（含 Agent 发起的）都会在「日志」页留痕，输出加密存储、按天保留。</li>
         </ol>
         {pendingCount > 0 && <p className="mt-2 text-xs">待批准操作：{pendingCount} 条</p>}
-        <AgentPrompt
-          text={`sshctl 是本机已安装的命令行工具（不是 MCP），用于在我授权的 SSH 连接上执行命令。先执行 sshctl sessions list 查看可用连接，只操作列出的连接。其余用法执行 sshctl --help 查看。`}
-        />
+        <AgentPrompt tool="sshctl" operation="exec" />
       </section>
       {editor && (
         <ConnectionDrawer
@@ -223,7 +223,7 @@ function SshPage() {
           onSaved={() => actions.refresh()}
         />
       )}
-      {terminal && <TerminalDrawer connection={terminal} onClose={() => setTerminal(null)} />}
+      {terminal && <TerminalDrawer key={terminal.id} connection={terminal} focus={focus} onClose={() => setTerminal(null)} />}
       {exec && <ExecDialog connection={exec} onClose={() => setExec(null)} />}
       {showSettings && settings.data && (
         <SettingsDialog
@@ -242,6 +242,10 @@ function SshPage() {
 // 明确「连接/日志」是模块内二级切换，与顶部 SSH/数据库/Redis 主导航拉开层级。
 function ModulePanel({ label, main, logs }: { label: string; main: ReactNode; logs: ReactNode }) {
   const [view, setView] = useState("main");
+  const { target } = useContext(SessionFocus);
+  useEffect(() => {
+    if (target) setView("main");
+  }, [target]);
   return (
     <Tabs selectedKey={view} onSelectionChange={(key) => setView(String(key))} className="tabs--sub">
       <Tabs.ListContainer>
@@ -270,15 +274,42 @@ function ModulePanel({ label, main, logs }: { label: string; main: ReactNode; lo
 // 顶部为自定义标题栏（拖拽 / 最小化 / 最大化 / 关闭 + 「AI CLI」「设置」入口），
 // 无边框窗口下标题栏通栏置顶，内容区独立滚动。
 export default function App() {
+  const queryClient = useQueryClient();
+  const [target, setTarget] = useState<SessionTarget | null>(null);
   const [tab, setTab] = useState("ssh");
   const [showCli, setShowCli] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  useEffect(() => {
+    return desktopApi.watchApprovals((module) => {
+      for (const key of ["pending", "logs"]) {
+        void queryClient.invalidateQueries({ queryKey: [module, key] });
+      }
+    });
+  }, [queryClient]);
+  useEffect(() => {
+    return desktopApi.watchSession((next) => {
+      setShowCli(false);
+      setShowSettings(false);
+      setTab(next.module);
+      setTarget(next);
+      for (const key of ["connections", "sessions", "pending"]) {
+        void queryClient.invalidateQueries({ queryKey: [next.module, key] });
+      }
+    });
+  }, [queryClient]);
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <TitleBar onOpenSettings={() => setShowSettings(true)} onOpenCli={() => setShowCli(true)} />
       <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-6 py-8">
-          <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(String(key))}>
+        <SessionFocus.Provider value={{ target, dismiss: () => setTarget(null) }}>
+          <Tabs
+            className="mx-auto max-w-6xl px-6 py-8"
+            selectedKey={tab}
+            onSelectionChange={(key) => {
+              setTarget(null);
+              setTab(String(key));
+            }}
+          >
             <Tabs.ListContainer>
               <Tabs.List aria-label="运维模块">
                 <Tabs.Tab id="ssh" className="whitespace-nowrap">
@@ -305,7 +336,7 @@ export default function App() {
               <ModulePanel label="Redis" main={<RedisPage />} logs={<RedisLogsPage />} />
             </Tabs.Panel>
           </Tabs>
-        </div>
+        </SessionFocus.Provider>
       </main>
       {showCli && <CliDialog onClose={() => setShowCli(false)} />}
       {showSettings && <AppSettingsDialog onClose={() => setShowSettings(false)} />}

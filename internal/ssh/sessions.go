@@ -80,8 +80,32 @@ func (s *Service) RenameSession(userID int64, sessionID, name string) (string, e
 	return normalized, nil
 }
 
+func (s *Service) EnsureSession(ctx context.Context, connectionID int64, sessionID string, commandID int64) (string, int64, error) {
+	conn, err := s.GetConnection(ctx, connectionID)
+	if err != nil {
+		return "", 0, err
+	}
+	if !conn.Enabled {
+		return "", 0, ErrDisabled
+	}
+	session, err := s.resolveSession(connectionID, localUserID, sessionID)
+	if err == nil {
+		return session.ID, 0, nil
+	}
+	if sessionID != "" || err != ErrNoOpenSession {
+		return "", 0, err
+	}
+	info, err := s.OpenSession(ctx, localUserID, connectionID, commandID, 24, 80)
+	if err != nil {
+		return "", 0, err
+	}
+	if info.Status == "pending" {
+		return "", info.LogID, nil
+	}
+	return info.SessionID, 0, nil
+}
+
 // AttachExisting 为已打开的会话发一张接入票据，不新建会话。
-// CLI 的 shell 命令走这条路：开会话的权力收归 Web 端，CLI 只能接入。
 func (s *Service) AttachExisting(userID, connectionID int64, sessionID string) (SessionInfo, error) {
 	session, err := s.resolveSession(connectionID, userID, sessionID)
 	if err != nil {

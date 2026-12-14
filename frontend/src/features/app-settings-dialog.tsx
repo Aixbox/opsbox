@@ -1,3 +1,4 @@
+import { Button } from "@heroui/react";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Choice, Toggle } from "~/features/fields";
@@ -15,11 +16,14 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
   const settings = useQuery({ queryKey: appSettingsKey, queryFn: () => desktopApi.appSettings() });
   const [closeAction, setCloseAction] = useState<AppSettings["closeAction"]>("tray");
   const [autostart, setAutostart] = useState(false);
+  const [notifications, setNotifications] = useState(true);
+  const test = useMutation({ mutationFn: () => desktopApi.testApprovalNotification() });
 
   useEffect(() => {
     if (settings.data) {
       setCloseAction(settings.data.closeAction);
       setAutostart(settings.data.autostart);
+      setNotifications(settings.data.approvalNotifications ?? false);
     }
   }, [settings.data]);
 
@@ -34,6 +38,9 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
       if (current.autostart !== autostart) {
         await desktopApi.setAutostart(autostart);
       }
+      if (current.approvalNotifications !== undefined && current.approvalNotifications !== notifications) {
+        await desktopApi.setApprovalNotifications(notifications);
+      }
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: appSettingsKey });
@@ -44,7 +51,7 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
   return (
     <FormDialog
       title="应用设置"
-      description="关窗行为与开机自启保存后即时生效；开机自启与托盘菜单里的开关是同一个注册表项。"
+      description="设置保存后立即生效。开机自启与托盘菜单中的开关同步。"
       onClose={onClose}
       onSubmit={() => save.mutateAsync()}
       dialogClassName="w-full sm:max-w-lg"
@@ -66,7 +73,7 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
               { value: "tray", label: "最小化到系统托盘（推荐）" },
               { value: "exit", label: "退出应用" },
             ]}
-            description="最小化到托盘时本地服务与 AI CLI 保持运行，托盘单击可唤回窗口；退出则停止服务与 CLI。托盘「退出」始终直接退出。"
+            description="最小化到托盘时本地服务保持运行，托盘单击可唤回窗口；退出则停止服务。下次 CLI 调用可自动启动应用。"
           />
           <Toggle
             label="开机自启"
@@ -74,6 +81,25 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
             onChange={setAutostart}
             description="登录 Windows 后自动在后台运行 opsbox（写入当前用户注册表 Run 项，不弹窗口时驻留托盘）。"
           />
+          {settings.data.approvalNotifications !== undefined && (
+            <div className="space-y-2">
+              <Toggle
+                label="Windows 审批通知"
+                selected={notifications}
+                onChange={setNotifications}
+                description="有新请求时，系统通知显示连接名和操作类型，不显示命令原文。可直接拒绝，或点击「批准…」核对详情后确认。"
+              />
+              <div className="flex items-center gap-2">
+                <Button type="button" size="sm" variant="secondary" isDisabled={test.isPending} onPress={() => test.mutate()}>
+                  发送测试通知
+                </Button>
+                <span className="text-xs text-muted" role="status">
+                  {test.isSuccess ? "已提交给 Windows。若未看到，请检查系统通知和勿扰设置。" : "仅测试按钮，不连接服务器。"}
+                </span>
+              </div>
+              {test.isError && <Notice status="danger" title="测试通知发送失败">{errorMessage(test.error)}</Notice>}
+            </div>
+          )}
         </>
       )}
       {save.isError && (

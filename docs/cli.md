@@ -17,11 +17,27 @@ powershell -ExecutionPolicy Bypass -File scripts\uninstall-cli.ps1
 
 > 若本机还装有旧平台（personal-admin）的同名 CLI（`...\Programs\padmin`），PATH 靠前的那个生效——AI CLI 面板会列出冲突目录并提供「移除旧版命令」按钮（只删旧目录里的同名 CLI，其他文件不动；目录清空则移除并从 PATH 去掉该条目）。移除后**重开终端**再验证 `sshctl --version`。
 
-## 前置条件
+## 自动启动与会话
 
-1. **opsbox 桌面应用必须正在运行**（应用单实例运行、端口稳定；CLI 先读发现文件 `%APPDATA%\opsbox\server.json`，再探测 `127.0.0.1:37421..37445` 的 `/healthz` 并校验服务身份为 opsbox。应用未启动时 CLI 报错退出码 4）。
-2. **会话即授权**：只有用户在 opsbox 窗口里打开的会话（SSH 终端 / SQL 控制台 / Redis 控制台）能被 CLI 操作。连接没有打开的会话时一律拒绝；用户关掉会话即刻失权。CLI 不能自己新建会话。
-3. 地址优先级：`--url` 参数 → `OPSBOX_URL` 环境变量 → 自动探测。一般无需指定。
+1. **首次配置**：运行一次新版桌面应用，添加连接并安装或覆盖升级三个 CLI。桌面应用会在用户配置目录 `opsbox/desktop.path` 记录自身路径。以后可直接运行 `sshctl exec prod -- df -h`，不必预先启动应用或手动开终端。
+2. **自动启动**：CLI 先读 `opsbox/server.json`，再探测 `127.0.0.1:37421..37445` 并校验 `/healthz`。找不到服务时启动记录的程序，最多等 20 秒。本地开发或移动程序后可以指定 `OPSBOX_APP`，值为可执行文件的绝对路径（macOS 是 `.app/Contents/MacOS/` 内的程序）。`--url` 优先于 `OPSBOX_URL`，指定任一地址后不另起本地应用。
+3. **自动定位**：执行、文件传输、交互终端、表结构查询与 SCAN 都会唤起窗口，切到对应模块、连接和会话；优先复用最近活跃的会话，没有才新建。`--session` 指定的终端失效或不属于目标连接时停止，不自动换到其他终端。SSH `approve` 策略下，新建终端和执行操作需要分别批准。
+4. **访问范围变化**：已启用的连接可自动开会话，结束会话不再阻止下次访问。请停用不希望 Agent 使用的连接。只操作用户明确指定的目标。`connections list`、`sessions list`、`status` 和 `--check` 不创建会话；`--help` 和 `--version` 也不启动应用。
+
+## 在 Agent 内确认操作
+
+安装 CLI 后，在对应模块的「连接」页底部点击「复制给 AI Agent 的提示词」，粘贴给 Agent 即可，无需安装插件或配置额外服务。提示词要求 Agent 在需要你决策或确认时主动**触发交互式选择框（Ask User / User Input）**，说明选项区别和推荐理由，等待你选择后继续。
+
+**CLI 不能强制第三方 Agent 弹窗**。如果当前 Agent 或运行模式没有交互控件，须说明限制并等待明确答复。Agent 自身的命令运行权限仍由该应用管理。「确认提交」只允许提交到 opsbox，不等于最终批准。
+
+## Windows 审批通知
+
+Windows 下默认开启，可在「设置 → Windows 审批通知」关闭。「发送测试通知」只演示按钮，不创建待批记录，也不连接服务器。若收不到通知，请检查 Windows「设置 → 系统 → 通知」中的 opsbox 权限与勿扰设置。
+
+- 仅新进入 `pending` 的 SSH 终端、命令、文件传输、SQL 写操作和 Redis 写命令触发通知。仅预检（`--check` 或退出码 5）、被拦截或直接执行的操作不会触发。
+- 通知显示连接名、操作类型与编号，不含命令、SQL、文件路径或 Redis 参数。点击正文或「查看详情」打开对应连接，不会批准。关闭通知也不改变状态。
+- 「拒绝」直接拒绝该请求。「批准…」先弹出 Windows 确认框，核对完整操作后点击「确定」才批准，取消仍保留待批状态。过长、多行或含不可见字符的操作转到应用内查看。
+- 按钮只在发出通知的 opsbox 实例运行期间、入队后 5 分钟内有效，已处理的请求不能重复审批。通知过期、被系统隐藏或关闭后，仍可在应用内处理待批请求。`--wait` 只控制 CLI 等待时间，不会撤销队列中的请求。
 
 ## 退出码（三个 CLI 统一，脚本据此判断）
 
@@ -31,24 +47,24 @@ powershell -ExecutionPolicy Bypass -File scripts\uninstall-cli.ps1
 | 1 | 远端失败（命令非零退出 / SQL 报错 / Redis 错误） | 读 stderr 里的原始错误 |
 | 2 | 被黑名单拦截 / 被拒绝 / 等待批准超时 / 无可用会话 | **停止，不要重试**；把原因告诉用户 |
 | 3 | 超时 | 检查超时设置或远端状态 |
-| 4 | 本地服务 API 错误（opsbox 未运行等） | 提示用户启动 opsbox |
+| 4 | 本地服务、启动路径或 API 错误 | 检查桌面程序路径、版本和日志 |
 | 5 | **需要审批且尚未取得用户确认** | 走下方审批协议 |
 
-## 审批协议（核心，AI 必读）
+## CLI 审批协议（AI 必读）
 
 confirm 策略下的写操作（以及命中黑名单动态规则的命令）需要用户批准：
 
-1. **直接执行**会返回退出码 5 + `*_CHECK_REQUIRED`（HTTP 409），错误输出里已包含判定原因、**预检令牌**与指引——这次被拒的响应本身就是预检结果。
-2. **向用户完整展示这条命令 / SQL 与其影响，取得明确确认。** 未获确认前不得重试，不得改写命令绕过。
-3. 确认后**原样重跑同一条命令并加 `--confirm-token <令牌>`**。操作进入待批队列，用户在 opsbox 窗口对应模块的「待批准」面板里批准后才会真正执行。CLI 等待期间用 `--wait` 控制（默认 5 分钟）。
+1. **直接执行**遇到需要确认的操作会返回退出码 5，错误输出包含原因、**预检令牌**与指引。SSH 在开终端前先预检，其他操作可由服务返回 `*_CHECK_REQUIRED`（HTTP 409）。
+2. **触发交互式选择框（Ask User / User Input）**，展示目标连接、完整操作及影响，提供「确认提交（送交审批）/ 取消（不提交）」。未获明确确认不得重试，不得改写命令绕过。
+3. 确认后**原样重跑同一条命令并加 `--confirm-token <令牌>`**。操作进入待批队列，用户在 opsbox「待批准」面板或 Windows 通知中批准后才会执行。`--wait` 控制等待时间（默认 5 分钟）。
 4. `--check` 只预检不执行（无副作用），可在提交前先拿判定结果与令牌。
-5. CLI 不能调用 approve/reject——批准权只在 opsbox 窗口的用户手里（服务端强制）。
+5. CLI 不能调用 approve/reject。Windows 通知由桌面程序处理，不提供命令行批准入口。
 
 ## sshctl — SSH 运维
 
 ```
 sshctl connections list                     # 列出可用连接
-sshctl sessions list                        # 列出已打开的终端（只有这些连接能操作）
+sshctl sessions list                        # 列出已打开的终端
 sshctl exec prod -- df -h                   # 执行命令（退出码透传远端退出码）
 sshctl exec prod --check -- "rm -rf /tmp/x" # 预检
 sshctl exec prod --confirm-token T -- "rm -rf /tmp/x"   # 确认后重提
@@ -57,7 +73,7 @@ sshctl exec prod --pty -- sudo systemctl restart nginx  # 需要 TTY 时
 sshctl upload prod ./a.tgz /tmp/a.tgz       # SFTP 上传（分片 + 断点续传）
 sshctl download prod /var/log/big.log ./big.log --resume
 sshctl status 42 --wait 60s                 # 查看 / 继续等待某条命令
-sshctl shell prod                           # 接入已打开终端（人用；AI 用 exec）
+sshctl shell prod                           # 打开并接入终端（人用；AI 用 exec）
 ```
 
 注意：
@@ -98,6 +114,6 @@ redisctl status 3
 
 ## 排错
 
-- 「未发现本地 opsbox 服务」→ 启动 opsbox 桌面应用；或用 `--url http://127.0.0.1:<端口>` 显式指定。
-- 「该连接没有已打开的终端/控制台会话」→ 请用户在 opsbox 窗口打开对应连接的会话后再试。
+- 启动失败 → 重新运行一次新版桌面程序刷新路径，或检查 `OPSBOX_APP`；显式地址失效时请检查 `--url` / `OPSBOX_URL`。
+- 「不支持自动会话」→ 退出托盘里的旧版 opsbox，运行新版并在「AI CLI」面板覆盖升级，重启 Agent。
 - 命令卡在 pending → 让用户在 opsbox 窗口的待批准面板处理；`sshctl status <ID>` 可继续等待。

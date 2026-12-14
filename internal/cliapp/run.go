@@ -43,6 +43,9 @@ func runRoot(root *cobra.Command) (code int) {
 	code = ExitAPI
 	if errors.As(err, &exitErr) {
 		code = exitErr.Code
+		if exitErr.Err == nil {
+			return code
+		}
 	}
 	if msg := err.Error(); msg != "" {
 		fmt.Fprintln(os.Stderr, "错误: "+msg)

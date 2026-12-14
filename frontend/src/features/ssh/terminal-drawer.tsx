@@ -5,6 +5,7 @@ import { SessionTabs } from "~/features/session-tabs";
 import { sessionMention, useSessionList } from "~/features/use-session-list";
 import { ConfirmDialog, Notice, errorMessage, type Confirmation } from "~/features/shared";
 import { sshApi, type SshConnection } from "~/lib/api/ssh";
+import type { SessionTarget } from "~/lib/api/desktop";
 import { PendingPanel } from "./pending-panel";
 import { sshKey } from "./shared";
 import "@xterm/xterm/css/xterm.css";
@@ -28,7 +29,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * 右侧是待批准面板：CLI / AI 提交的命令在这里就地批准，批准后立刻在左侧这个终端的连接上执行，
  * 命令与输出实时回显——不用退出抽屉去列表页处理。
  */
-export function TerminalDrawer({ connection, onClose }: { connection: SshConnection; onClose: () => void }) {
+export function TerminalDrawer({ connection, focus, onClose }: { connection: SshConnection; focus: SessionTarget | null; onClose: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const disposedRef = useRef(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -50,6 +51,7 @@ export function TerminalDrawer({ connection, onClose }: { connection: SshConnect
     enabled: true,
   });
   const pendingItems = (pending.data?.items ?? []).filter((item) => item.connectionId === connection.id);
+  const waitingId = pendingLogId ?? pendingItems.find((item) => item.id === focus?.commandId)?.id;
 
   // 新建会话：audit 策略直接建；approve 策略先登记待批，在这里轮询直到批准后再真正建立连接
   async function createSession(): Promise<string> {
@@ -79,7 +81,8 @@ export function TerminalDrawer({ connection, onClose }: { connection: SshConnect
     create: createSession,
     close: (sid) => sshApi.closeSession(connection.id, sid),
     rename: (sid, name) => sshApi.renameSession(connection.id, sid, name),
-    autoCreate: true,
+    focus,
+    autoCreate: !focus,
   });
   const { activeId, refetch: refetchSessions } = sessions;
 
@@ -180,14 +183,14 @@ export function TerminalDrawer({ connection, onClose }: { connection: SshConnect
     setConfirmation({
       title: `结束${item ? sessionMention(item) : "会话"}`,
       description:
-        "远端 shell 会被关闭，CLI 立即失去这个会话；其他会话不受影响。只是暂时离开的话直接关闭抽屉即可，会话会保留（无人接入且无操作超过一小时才会被回收）。",
+        "远端 shell 会被关闭，其他会话不受影响。后续 CLI 操作仍可按连接策略新建终端。如需停止访问，请停用连接。",
       danger: true,
       label: "结束会话",
       action: () => sessions.terminate(sessionId),
     });
   }
 
-  const busy = sessions.creating || !sessions.loaded;
+  const busy = sessions.creating || !sessions.loaded || Boolean(waitingId);
   // 终端框右上角的进行中提示：读取列表 → 建立会话（等待审批时另有 Notice）→ 接入会话
   const busyHint = !sessions.loaded
     ? sessions.loadError
@@ -198,7 +201,7 @@ export function TerminalDrawer({ connection, onClose }: { connection: SshConnect
       : phase.kind === "connecting"
         ? "正在接入会话…"
         : null;
-  const showIdle = phase.kind === "idle" && sessions.loaded && !sessions.creating;
+  const showIdle = phase.kind === "idle" && !busy;
 
   return (
     <>
@@ -231,8 +234,8 @@ export function TerminalDrawer({ connection, onClose }: { connection: SshConnect
                     {errorMessage(sessions.loadError)}
                   </Notice>
                 ) : null}
-                {pendingLogId !== null && (
-                  <Notice status="warning" title={`终端会话 #${pendingLogId} 等待批准`}>
+                {waitingId && (
+                  <Notice status="warning" title={`终端会话 #${waitingId} 等待批准`}>
                     该连接为逐条审批策略，请在右侧「待批准」面板批准后自动接入。
                   </Notice>
                 )}

@@ -18,8 +18,8 @@ opsbox 是一个 Windows / macOS 桌面应用，**无需部署服务器**，单�
 每一条命令都要过 **黑名单拦截 → 审批放行 → 全量审计** 三道闸。
 
 - **连接由你保管**：SSH / MySQL / Redis 连接存本机 SQLite，凭证 AES-256-GCM 加密，永不下发给 Agent
-- **会话即授权**：Agent 只能操作你打开了终端 / 控制台的连接，关掉会话即刻失权；CLI 自己开不了会话
-- **批准权只在窗口里**：写操作先拿预检令牌、进「待批准」面板由你逐条放行，CLI 无法自批自审
+- **自动打开会话**：CLI 自动唤起 opsbox，复用或新建已启用连接的终端 / 控制台。结束会话不阻止下次自动打开；要停止访问请停用连接
+- **批准权在你手里**：需审批的操作由你在「待批准」面板或 Windows 通知中逐条处理，CLI 无法自批自审
 - **审计可回溯**：命令、状态、耗时、退出码全量落库，输出加密存储、按天保留
 
 技术栈：Wails v2（Go + WebView）· Gin · SQLite（modernc 纯 Go 驱动）· React 19 + HeroUI 3 + Tailwind 4。
@@ -42,10 +42,10 @@ SSH / MySQL / Redis 服务器
 **五步接入一个 Agent：**
 
 1. 启动 opsbox，在「连接」页添加 SSH / 数据库 / Redis 连接
-2. 打开该连接的终端或控制台会话（**不开会话 = Agent 无权操作该连接**）
+2. 检查连接的启用状态和审批策略；日常使用无需提前启动应用或手动打开会话
 3. 右上角「AI CLI」→ 一键安装（CLI 写入 PATH，装完重开终端生效）
-4. 打开对应模块的「连接」页，在底部「使用说明」卡片找到**「复制给 AI Agent 的提示词」**，一键复制后粘贴给你的 Agent——Agent 会先用 `sessions list` 探测可用连接，其余用法通过 `--help` 自查；更完整的协议细节见 [docs/cli.md](docs/cli.md)
-5. Agent 提出写操作时会带预检令牌请求确认，你在「待批准」面板放行；每条命令都能在「日志」页回溯
+4. 在「连接」页底部点击**「复制给 AI Agent 的提示词」**，粘贴给 Agent 即可直接使用 CLI。提示词引导 Agent 触发交互式选择框（Ask User / User Input），详见 [CLI 使用指南](docs/cli.md)
+5. 确认提交后，在「待批准」面板或 Windows 通知中审批。可用「设置 → 发送测试通知」试用，无需连接服务器
 
 一次典型协作（SSH 为例）：
 
@@ -58,7 +58,7 @@ sshctl exec prod -- "sudo systemctl restart nginx"
 # Agent 必须向你完整展示这条命令并取得确认，不得改写绕过
 
 sshctl exec prod --confirm-token <令牌> -- "sudo systemctl restart nginx"
-# 确认后原样重提 → 进入待批准队列 → 你在 opsbox 窗口点「批准」→ 命令才真正执行
+# 确认后原样重提 → 进入待批准队列 → 你在 opsbox 或 Windows 通知中批准 → 命令才真正执行
 ```
 
 ## 下载安装

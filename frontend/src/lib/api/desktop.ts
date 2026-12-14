@@ -23,10 +23,19 @@ export interface AppSettings {
   closeAction: "tray" | "exit";
   /** 是否已注册开机自启（HKCU Run，与托盘菜单同一开关） */
   autostart: boolean;
+  approvalNotifications?: boolean;
+}
+
+export interface SessionTarget {
+  module: "ssh" | "sql" | "redis";
+  connectionId: number;
+  sessionId?: string;
+  commandId?: number;
 }
 
 function bindings(): {
   CLIStatus?: () => Promise<CliStatus>;
+  SessionTarget?: () => Promise<SessionTarget>;
   InstallCLIs?: () => Promise<CliStatus>;
   UninstallCLIs?: () => Promise<CliStatus>;
   TakeOverConflicts?: () => Promise<CliStatus>;
@@ -34,6 +43,8 @@ function bindings(): {
   GetAppSettings?: () => Promise<AppSettings>;
   SetCloseAction?: (action: string) => Promise<void>;
   SetAutostart?: (enable: boolean) => Promise<void>;
+  SetApprovalNotifications?: (enable: boolean) => Promise<void>;
+  TestApprovalNotification?: () => Promise<void>;
   WindowMinimise?: () => Promise<void>;
   WindowToggleMaximise?: () => Promise<void>;
   WindowIsMaximised?: () => Promise<boolean>;
@@ -44,6 +55,31 @@ function bindings(): {
 }
 
 export const desktopApi = {
+  watchApprovals(onChanged: (module: SessionTarget["module"]) => void) {
+    const { runtime } = window as unknown as {
+      runtime?: { EventsOn: (name: string, listener: typeof onChanged) => () => void };
+    };
+    return runtime?.EventsOn("opsbox:approval", onChanged);
+  },
+  watchSession(onTarget: (target: SessionTarget) => void) {
+    const read = bindings()?.SessionTarget;
+    if (!read) return;
+    const { runtime } = window as unknown as {
+      runtime?: { EventsOn: (name: string, listener: () => void) => () => void };
+    };
+    let revision = 0;
+    const refresh = async () => {
+      const current = ++revision;
+      const target = await read();
+      if (current === revision && target?.connectionId > 0) onTarget(target);
+    };
+    const off = runtime?.EventsOn("opsbox:session", refresh);
+    void refresh();
+    return () => {
+      revision++;
+      off?.();
+    };
+  },
   available(): boolean {
     return Boolean(bindings());
   },
@@ -86,6 +122,16 @@ export const desktopApi = {
     const call = bindings()?.SetAutostart;
     if (!call) throw new Error("桌面绑定不可用（请在 opsbox 窗口内使用）");
     await call(enable);
+  },
+  async setApprovalNotifications(enable: boolean): Promise<void> {
+    const call = bindings()?.SetApprovalNotifications;
+    if (!call) throw new Error("Windows 审批通知不可用");
+    await call(enable);
+  },
+  async testApprovalNotification(): Promise<void> {
+    const call = bindings()?.TestApprovalNotification;
+    if (!call) throw new Error("Windows 审批通知不可用");
+    await call();
   },
 
   // ---- 自定义标题栏的窗口控制 ----

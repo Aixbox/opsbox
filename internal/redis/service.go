@@ -16,6 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"opsbox/internal/platform/console"
+	"opsbox/internal/platform/opscheck"
 	"opsbox/internal/platform/redisx"
 	"opsbox/internal/platform/security"
 )
@@ -95,6 +96,8 @@ type Service struct {
 	sessions *console.Manager
 	tickets  *console.TicketStore
 	log      *slog.Logger
+
+	OnPending opscheck.PendingHandler
 }
 
 // sessionIdle 是控制台会话的回收阈值：无人接入且没有任何操作超过这么久才收掉。

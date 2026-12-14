@@ -420,7 +420,7 @@ func (s *Service) insertLog(ctx context.Context, connectionID, userID int64, kin
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	return s.OnPending.AfterInsert(result, "ssh", status, connectionID, now)
 }
 
 func (s *Service) finishLog(ctx context.Context, logID int64, outcome ExecOutcome) {

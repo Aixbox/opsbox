@@ -9,6 +9,7 @@ package singleinstance
 import (
 	"bytes"
 	"net/http"
+	"os"
 	"time"
 
 	"opsbox/internal/cliapp"
@@ -21,6 +22,9 @@ import (
 func Acquire() bool {
 	if tryLock() {
 		return true
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--from-cli" {
+		return false
 	}
 	if wakeExistingInstance() {
 		return false

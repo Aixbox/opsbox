@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
+	"opsbox/internal/api/localui"
 	"opsbox/internal/api/response"
 	"opsbox/internal/platform/opscheck"
 	"opsbox/internal/platform/sqlx"
@@ -53,7 +54,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	g.POST("/connections/:id/query", h.query)
 	g.POST("/connections/:id/query/check", h.checkQuery)
 	// 控制台会话：本地模式会话即授权
-	g.POST("/connections/:id/sessions", h.openSession)
+	g.POST("/connections/:id/sessions", localui.Require, h.openSession)
 	g.GET("/connections/:id/sessions", h.listConnectionSessions)
 	g.GET("/sessions", h.listSessions)
 	g.POST("/connections/:id/sessions/:sid/ticket", h.sessionTicket)
@@ -63,8 +64,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	g.GET("/connections/:id/tables/:name/schema", h.tableSchema)
 	g.GET("/queries/:id", h.getQuery)
 	g.GET("/pending-queries", h.listPending)
-	g.POST("/queries/:id/approve", h.approve)
-	g.POST("/queries/:id/reject", h.reject)
+	g.POST("/queries/:id/approve", localui.Require, h.approve)
+	g.POST("/queries/:id/reject", localui.Require, h.reject)
 	g.GET("/query-logs", h.listLogs)
 	g.GET("/settings", h.getSettings)
 	g.PUT("/settings", h.updateSettings)
@@ -212,12 +213,6 @@ func (h *Handler) renameSession(c *gin.Context) {
 		return
 	}
 	response.JSON(c, http.StatusOK, "OK", "success", gin.H{"name": name})
-}
-
-// requestSource 区分这次操作来自 CLI 还是浏览器面板，供控制台面板做展示区分。
-// 本地单用户模式没有 CLI 令牌，所有请求都来自桌面应用内的 Web 面板。
-func requestSource(c *gin.Context) string {
-	return "web"
 }
 
 // ---- helpers ----
@@ -395,7 +390,7 @@ func (h *Handler) query(c *gin.Context) {
 	if !bind(c, &input) {
 		return
 	}
-	input.Source = requestSource(c)
+	input.Source = localui.Source(c)
 	budget := time.Duration(input.TimeoutSeconds) * time.Second
 	if budget <= 0 || budget > 300*time.Second {
 		budget = 300 * time.Second

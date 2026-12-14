@@ -74,10 +74,9 @@ func GuidanceFor(action, tool, pendingEntry, reason string) string {
 		return "该操作无需平台审批，直接提交执行即可。"
 	case ActionApproval:
 		return fmt.Sprintf(
-			"该操作需要平台审批（%s）。流程：1) 先向用户完整展示这条操作与影响，获得明确确认；"+
-				"2) 确认后携带 --confirm-token <token> 重新执行同一条命令；"+
-				"3) 提交后进入待批队列，用户在 opsbox 窗口「%s」批准后才会执行。"+
-				"不要在未获用户确认时重新提交，也不要改写命令绕过。", reason, pendingEntry)
+			"该操作需要平台审批（%s）。1) 请主动触发交互式选择框（Ask User / User Input），展示目标连接、完整操作及影响，提供「确认提交（送交审批）/ 取消（不提交）」。不要代选或只用文字询问；若不支持交互控件，说明限制并等待明确答复。"+
+				"2) 仅在用户明确确认后，携带 --confirm-token <token> 原样重提同一条命令。"+
+				"3) 等待用户在 opsbox「%s」或 Windows 通知中批准。拒绝、取消、超时或拦截时停止，不得自行批准或绕过。", reason, pendingEntry)
 	default:
 		return fmt.Sprintf("该操作会被平台拦截或拒绝（%s），不要提交，也不要改写绕过；把原因告知用户。", reason)
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // 审批预检协议的 CLI 侧共享逻辑：三个运维 CLI（sshctl / sqlctl / redisctl）一致。
@@ -23,6 +24,41 @@ import (
 // IsCheckRequired 判断错误是否为审批预检拦截（*_CHECK_REQUIRED）。
 func IsCheckRequired(err error) bool {
 	return strings.HasSuffix(APIErrorCode(err), "_CHECK_REQUIRED")
+}
+
+func (c *Client) Submit(ctx context.Context, module string, id int64, sessionID string, wait time.Duration, body map[string]any, out any, stderr io.Writer) error {
+	operation := "exec"
+	if module == "sql" {
+		operation = "query"
+	}
+	path := fmt.Sprintf("/api/v1/%s/connections/%d/%s", module, id, operation)
+	if module == "ssh" && body["confirmToken"] == nil {
+		var check CheckOutcome
+		if _, err := c.Do(ctx, http.MethodPost, path+"/check", body, &check); err != nil {
+			return err
+		}
+		if check.Action == "approval" {
+			if check.Token == "" {
+				return Exit(ExitAPI, "预检未返回确认令牌，未提交操作")
+			}
+			return reportApproval(check, "--confirm-token", stderr)
+		}
+		if check.Action != "execute" {
+			return Exit(ExitRejected, "操作未获允许：%s", check.Reason)
+		}
+	}
+	selected, err := c.FocusSession(ctx, module, id, sessionID, wait, stderr)
+	if err != nil {
+		return err
+	}
+	if module == "ssh" {
+		body["sessionId"] = selected
+	}
+	_, err = c.Do(ctx, http.MethodPost, path, body, out)
+	if IsCheckRequired(err) {
+		return ReportCheckRequired(err, "--confirm-token", stderr)
+	}
+	return err
 }
 
 // ReportCheckOutcome 输出预检结果并返回进程退出错误：
@@ -57,7 +93,11 @@ func ReportCheckRequired(err error, confirmFlag string, stderr io.Writer) error 
 	if !DecodeAPIErrorData(err, &check) {
 		return err
 	}
-	fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（已取消本次提交。向用户展示这条命令并取得明确确认后，原样重跑它并加上 %s %s，命令会进入待批队列）\n",
+	return reportApproval(check, confirmFlag, stderr)
+}
+
+func reportApproval(check CheckOutcome, confirmFlag string, stderr io.Writer) error {
+	fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（未提交。仅在用户明确确认后，原样重跑并加上 %s %s，命令会进入待批队列）\n",
 		check.Guidance, check.Token, confirmFlag, check.Token)
 	return &ExitError{Code: ExitApprovalNeeded}
 }

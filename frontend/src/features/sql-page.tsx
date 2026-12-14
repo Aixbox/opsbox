@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Settings2, Terminal } from "lucide-react";
 import { useState } from "react";
+import { useSessionDrawer } from "~/features/session-focus";
 import {
   ConfirmDialog,
   DataTable,
@@ -41,7 +42,7 @@ export default function SqlPage() {
   const actions = useSqlActions();
   const [editor, setEditor] = useState<SqlConnection | "new" | null>(null);
   const [query, setQuery] = useState<SqlConnection | null>(null);
-  const [console_, setConsole] = useState<SqlConnection | null>(null);
+  const { connection: console_, focus, open: setConsole } = useSessionDrawer("sql", connections.data?.items);
   const [showSettings, setShowSettings] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const pendingCount = pending.data?.items.length ?? 0;
@@ -162,20 +163,18 @@ export default function SqlPage() {
             在上方「添加连接」配置实例（密码以 AES-256-GCM 加密保存在本机数据库，不会明文落盘，也永不下发给 AI Agent）；
           </li>
           <li>
-            点「控制台」打开会话——会话即授权：AI Agent 只能操作已打开控制台的连接；人可在此交互查询，或点「执行 SQL」跑整段脚本；
+            CLI 自动打开或复用已启用连接的控制台；你也可以点「控制台」交互查询，或点「执行 SQL」跑整段脚本；
           </li>
           <li>
             右上角「AI CLI」一键安装命令行工具（装完重开终端），让 AI Agent 通过 sqlctl 查数据，如：
             sqlctl query 连接名 --json -- "SELECT ... LIMIT 20"；完整用法与审批协议见仓库内 docs/cli.md；
           </li>
           <li>
-            confirm 写策略下，Agent 的写 SQL 要先拿预检令牌并征得你确认，重提后进入页面顶部「待批准写操作」，你批准后才真正执行（CLI 无法自批自审）；
+            confirm 写策略下，Agent 的写 SQL 经你确认提交后，在「待批准写操作」或 Windows 通知中批准才会执行，CLI 不能自行批准；
           </li>
           <li>所有查询（含 Agent 发起的）都会在「日志」页回溯，结果加密落库、按天保留。</li>
         </ol>
-        <AgentPrompt
-          text={`sqlctl 是本机已安装的命令行工具（不是 MCP），用于在我授权的 MySQL/PostgreSQL 连接上执行 SQL。先执行 sqlctl sessions list 查看可用连接，只操作列出的连接。其余用法执行 sqlctl --help 查看。`}
-        />
+        <AgentPrompt tool="sqlctl" operation="query" />
       </section>
       {editor && (
         <ConnectionDrawer
@@ -185,7 +184,7 @@ export default function SqlPage() {
         />
       )}
       {query && <QueryDialog connection={query} onClose={() => setQuery(null)} />}
-      {console_ && <ConsoleDrawer connection={console_} onClose={() => setConsole(null)} />}
+      {console_ && <ConsoleDrawer key={console_.id} connection={console_} focus={focus} onClose={() => setConsole(null)} />}
       {showSettings && settings.data && (
         <SettingsDialog
           settings={settings.data}

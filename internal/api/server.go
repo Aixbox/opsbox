@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/singleflight"
 
 	"opsbox/internal/platform/security"
 	redisops "opsbox/internal/redis"
@@ -42,11 +43,15 @@ type Server struct {
 	log          *slog.Logger
 	version      string
 	// showUI 由宿主注册：二启进程经 POST /ui/show 请求唤出本实例的窗口。
-	showUI func()
+	showUI      func()
+	showSession func(SessionTarget)
+	opening     singleflight.Group
 }
 
 // SetShowUI 注册「唤出主窗口」回调（宿主在 startup 时设置）。
 func (s *Server) SetShowUI(fn func()) { s.showUI = fn }
+
+func (s *Server) SetShowSession(fn func(SessionTarget)) { s.showSession = fn }
 
 // New 创建服务并装配路由。version 用于 /healthz 身份标识（CLI 靠它确认连的是 opsbox 而不是别的本地服务）。
 func New(db *sql.DB, cipher *security.TokenCipher, log *slog.Logger, version string) (*Server, error) {
@@ -74,6 +79,7 @@ func New(db *sql.DB, cipher *security.TokenCipher, log *slog.Logger, version str
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
+	engine.POST("/ui/session", s.focusSession)
 	group := engine.Group("/api/v1")
 
 	sshService := ssh.NewService(db, cipher, nil)

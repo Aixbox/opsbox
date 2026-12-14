@@ -1,13 +1,10 @@
 // redisctl 是给 AI（及人）用的 Redis / Valkey 运维 CLI：执行与审计都在本地 opsbox 服务里。
 //
 //	redisctl connections list               # 列出可用连接
-//	redisctl sessions list                  # 列出已打开的控制台（只有这些连接能操作）
+//	redisctl sessions list                  # 列出已打开的控制台
 //	redisctl exec prod -- HGETALL user:1    # 执行一条命令（-- 之后按空格分词）
 //	redisctl exec prod --arg "HSET" --arg "user:1" --arg "有 空格 的值"   # 含空格的参数用 --arg
 //	redisctl scan prod "user:*"             # 安全 SCAN 摸 key 分布（不要用 KEYS）
-//
-// 会话即授权：命令只能发往你在 opsbox 窗口打开了控制台的连接，执行结果实时显示在那个面板里；
-// 连接没有打开的控制台时一律拒绝，关掉面板即刻失权。
 //
 // 退出码：0 成功；Redis 错误 = 1（透传，如 WRONGTYPE、MOVED——后者提示 v1 不支持集群）；
 // 2 被黑名单拦截 / 被拒绝 / 等待批准超时 / 无可用会话；3 命令超时；4 本地服务 API 错误；
@@ -83,8 +80,6 @@ type scanResult struct {
 
 // ---- helpers ----
 
-func newClient() (*cliapp.Client, error) { return cliapp.NewClient(serverURL) }
-
 // resolveConnection 按名称（不区分大小写）或数字 id 找连接。
 func resolveConnection(ctx context.Context, client *cliapp.Client, ref string) (connection, error) {
 	var data struct {
@@ -121,7 +116,7 @@ func waitForCommand(ctx context.Context, client *cliapp.Client, id int64, wait t
 				return result, nil
 			}
 			if !announced && result.Status == "pending" {
-				fmt.Fprintf(stderr, "命令 #%d 等待批准（请在 opsbox 窗口「Redis → 待批准操作」中处理）…\n", id)
+				fmt.Fprintf(stderr, "命令 #%d 等待批准（请在 opsbox「Redis → 待批准命令」或 Windows 通知中处理）…\n", id)
 				announced = true
 			}
 			if err := cliapp.Sleep(ctx, 3*time.Second); err != nil {
@@ -211,7 +206,7 @@ func connectionsCommand() *cobra.Command {
 		Short:   "列出可用的 Redis 连接",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -256,8 +251,8 @@ func execCommand() *cobra.Command {
 readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 
 审批协议（AI agent 必读）：需审批的写命令直接执行会返回退出码 5 并给出预检令牌——
-先向用户完整展示这条命令与影响，取得明确确认后，原样重跑并加 --confirm-token <令牌>；
-命令随后进入待批队列，用户在 opsbox 窗口「Redis → 待批准操作」批准后才会执行。
+请主动触发交互式选择框（Ask User / User Input），展示连接、完整命令及影响，提供「确认提交 / 取消」。
+仅在用户明确确认后原样重跑并加 --confirm-token <令牌>；用户在 opsbox「Redis → 待批准命令」或 Windows 通知中批准后才会执行。
 --check 只预检不执行：不跑命令也能拿到判定结果与预检令牌（无副作用）。`,
 		Example: `  redisctl exec prod -- HGETALL user:1
   redisctl exec prod -- SET counter 100
@@ -274,7 +269,7 @@ readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 				}
 				command = args[1:]
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -292,10 +287,7 @@ readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 				body["confirmToken"] = confirmToken
 			}
 			var result outcome
-			if _, err := client.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/redis/connections/%d/exec", conn.ID), body, &result); err != nil {
-				if cliapp.IsCheckRequired(err) {
-					return cliapp.ReportCheckRequired(err, "--confirm-token", cmd.ErrOrStderr())
-				}
+			if err := client.Submit(ctx, "redis", conn.ID, "", wait, body, &result, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			if result.Status == "pending" {
@@ -327,13 +319,16 @@ func scanCommand() *cobra.Command {
   redisctl scan prod "session:*" --limit 200 --json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			conn, err := resolveConnection(ctx, client, args[0])
 			if err != nil {
+				return err
+			}
+			if _, err := client.FocusSession(ctx, "redis", conn.ID, "", 0, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			body := map[string]any{"pattern": args[1]}
@@ -385,7 +380,7 @@ func statusCommand() *cobra.Command {
 			if err != nil || id < 1 {
 				return cliapp.Exit(cliapp.ExitAPI, "命令 ID 无效")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -401,7 +396,6 @@ func statusCommand() *cobra.Command {
 	return cmd
 }
 
-// sessionSummary 是「已打开的控制台会话」列表项。会话即授权：列表里没有的连接，exec / scan 都会被拒。
 type sessionSummary struct {
 	SessionID      string    `json:"sessionId"`
 	Seq            int64     `json:"seq"`
@@ -420,17 +414,16 @@ func sessionName(item sessionSummary) string {
 	return fmt.Sprintf("会话 #%d", item.Seq)
 }
 
-// sessionsCommand 列出当前已打开的控制台会话——CLI 能操作哪些连接，看这里。
 func sessionsCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "sessions", Short: "控制台会话"}
 	var asJSON bool
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "列出已打开的控制台会话（只有这些连接能被 exec / scan 操作）",
+		Short:   "列出已打开的控制台会话",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -444,7 +437,7 @@ func sessionsCommand() *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(data.Items)
 			}
 			if len(data.Items) == 0 {
-				fmt.Fprintln(cmd.ErrOrStderr(), "没有已打开的控制台会话。请先在 opsbox 窗口「Redis → 控制台」打开一个连接的控制台。")
+				fmt.Fprintln(cmd.ErrOrStderr(), "暂无控制台会话。用 redisctl connections list 查看连接，执行时自动打开。")
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)

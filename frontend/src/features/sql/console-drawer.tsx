@@ -8,6 +8,7 @@ import { sessionMention, useSessionList } from "~/features/use-session-list";
 import { Toggle } from "~/features/fields";
 import { ConfirmDialog, Notice, errorMessage, type Confirmation } from "~/features/shared";
 import { sqlApi, type QueryStatus, type SqlConnection, type SqlConsoleEvent } from "~/lib/api/sql";
+import type { SessionTarget } from "~/lib/api/desktop";
 import { PendingPanel } from "./pending-panel";
 import { formatDuration, KindChip, LogStatusChip, ResultTable, sqlKey } from "./shared";
 
@@ -16,7 +17,7 @@ import { formatDuration, KindChip, LogStatusChip, ResultTable, sqlKey } from "./
  * 会话即授权——这个连接有打开着的会话，CLI 才能操作它。
  * 会话是持久的：关掉抽屉只是断开，再打开接回上次的会话并回放历史；可以多开、切换，「结束当前会话」才真正关闭。
  */
-export function ConsoleDrawer({ connection, onClose }: { connection: SqlConnection; onClose: () => void }) {
+export function ConsoleDrawer({ connection, focus, onClose }: { connection: SqlConnection; focus: SessionTarget | null; onClose: () => void }) {
   const executable = true;
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const [tx, setTx] = useState(false);
@@ -36,7 +37,8 @@ export function ConsoleDrawer({ connection, onClose }: { connection: SqlConnecti
     create: async () => (await sqlApi.openSession(connection.id)).sessionId,
     close: (sid) => sqlApi.closeSession(connection.id, sid),
     rename: (sid, name) => sqlApi.renameSession(connection.id, sid, name),
-    autoCreate: true,
+    focus,
+    autoCreate: !focus,
   });
 
   const onEvent = useCallback((raw: unknown) => {
@@ -141,7 +143,7 @@ export function ConsoleDrawer({ connection, onClose }: { connection: SqlConnecti
             </Drawer.Body>
             <Drawer.Footer>
               <p className="text-xs text-muted">
-                关闭面板不会结束会话，CLI 仍可操作该连接；要收回许可请用标签页右侧的「结束」。会话闲置一小时自动回收。
+                关闭面板不会结束会话；结束后 CLI 仍可新建会话。要停止访问请停用连接。会话闲置一小时自动回收。
               </p>
             </Drawer.Footer>
           </Drawer.Dialog>

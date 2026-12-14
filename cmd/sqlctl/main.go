@@ -1,13 +1,10 @@
 // sqlctl 是给 AI（及人）用的数据库运维 CLI：执行与审计都在本地 opsbox 服务里。
 //
 //	sqlctl connections list             # 列出可用连接
-//	sqlctl sessions list                # 列出已打开的控制台（只有这些连接能操作）
+//	sqlctl sessions list                # 列出已打开的控制台
 //	sqlctl tables prod                  # 自省：列出表
 //	sqlctl schema prod users            # 自省：表结构（列 / 索引 / DDL）
 //	sqlctl query prod -- SELECT ...     # 执行 SQL（confirm 策略的写操作会进待批队列）
-//
-// 会话即授权：查询只能发往你在 opsbox 窗口打开了控制台的连接，语句与结果实时显示在那个面板里；
-// 连接没有打开的控制台时一律拒绝，关掉面板即刻失权。
 //
 // 退出码：0 成功；1 SQL 报错（透传驱动错误文本）；2 被黑名单拦截 / 被拒绝 / 只读拒绝 / 等待批准超时 / 无可用会话；3 查询超时；4 本地服务 API 错误；
 // 5 该写操作需要平台审批且尚未取得用户确认（先向用户展示 SQL 并获得确认，再带 --confirm-token 重跑，见错误输出指引）。
@@ -103,8 +100,6 @@ type outcome struct {
 
 // ---- helpers ----
 
-func newClient() (*cliapp.Client, error) { return cliapp.NewClient(serverURL) }
-
 // resolveConnection 按名称（不区分大小写）或数字 id 找连接。
 func resolveConnection(ctx context.Context, client *cliapp.Client, ref string) (connection, error) {
 	var data struct {
@@ -142,7 +137,7 @@ func waitForQuery(ctx context.Context, client *cliapp.Client, id int64, wait tim
 				return result, nil
 			}
 			if !announced && result.Status == "pending" {
-				fmt.Fprintf(stderr, "写操作 #%d 等待批准（请在 opsbox 窗口「数据库 → 待批准写操作」中处理）…\n", id)
+				fmt.Fprintf(stderr, "写操作 #%d 等待批准（请在 opsbox「数据库 → 待批准写操作」或 Windows 通知中处理）…\n", id)
 				announced = true
 			}
 			if err := cliapp.Sleep(ctx, 3*time.Second); err != nil {
@@ -267,7 +262,7 @@ func connectionsCommand() *cobra.Command {
 		Short:   "列出可用的数据库连接",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -302,13 +297,16 @@ func tablesCommand() *cobra.Command {
 		Short: "自省：列出当前库（MySQL）/ 当前模式（PG）下的表与视图",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			conn, err := resolveConnection(ctx, client, args[0])
 			if err != nil {
+				return err
+			}
+			if _, err := client.FocusSession(ctx, "sql", conn.ID, "", 0, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			var data struct {
@@ -337,13 +335,16 @@ func schemaCommand() *cobra.Command {
 		Short: "自省：不指定表名时输出各表的列摘要；指定表名时输出完整结构（列 / 索引 / DDL）",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
 			conn, err := resolveConnection(ctx, client, args[0])
 			if err != nil {
+				return err
+			}
+			if _, err := client.FocusSession(ctx, "sql", conn.ID, "", 0, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			// 未指定表名：列出全部表再逐个拉列摘要，方便先摸清结构
@@ -420,8 +421,8 @@ readonly 直接拒绝、confirm 进待批队列（批准后自动继续）、all
 --tx 把多条语句包进一个事务，任一失败整体回滚。
 
 审批协议（AI agent 必读）：confirm 策略下的写操作直接执行会返回退出码 5 并给出预检令牌——
-先向用户完整展示这条 SQL 与影响，取得明确确认后，原样重跑并加 --confirm-token <令牌>；
-SQL 随后进入待批队列，用户在 opsbox 窗口「数据库 → 待批准写操作」批准后才会执行。
+请主动触发交互式选择框（Ask User / User Input），展示连接、完整 SQL 及影响，提供「确认提交 / 取消」。
+仅在用户明确确认后原样重跑并加 --confirm-token <令牌>；用户在 opsbox「数据库 → 待批准写操作」或 Windows 通知中批准后才会执行。
 --check 只预检不执行：不跑 SQL 也能拿到判定结果与预检令牌（无副作用）。`,
 		Example: `  sqlctl query prod -- SELECT id, name FROM users LIMIT 20
   sqlctl query prod --json -- SELECT * FROM orders WHERE created_at > '2026-01-01' LIMIT 100
@@ -438,7 +439,7 @@ SQL 随后进入待批队列，用户在 opsbox 窗口「数据库 → 待批准
 			if sqlText == "" {
 				return cliapp.Exit(cliapp.ExitAPI, "SQL 不能为空")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -459,10 +460,7 @@ SQL 随后进入待批队列，用户在 opsbox 窗口「数据库 → 待批准
 				body["confirmToken"] = confirmToken
 			}
 			var result outcome
-			if _, err := client.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/sql/connections/%d/query", conn.ID), body, &result); err != nil {
-				if cliapp.IsCheckRequired(err) {
-					return cliapp.ReportCheckRequired(err, "--confirm-token", cmd.ErrOrStderr())
-				}
+			if err := client.Submit(ctx, "sql", conn.ID, "", wait, body, &result, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			if result.Status == "pending" {
@@ -472,7 +470,7 @@ SQL 随后进入待批队列，用户在 opsbox 窗口「数据库 → 待批准
 			}
 			switch {
 			case asJSON:
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+				return report(result, true, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			case asCSV:
 				if result.Status != "success" {
 					return report(result, false, io.Discard, cmd.ErrOrStderr())
@@ -512,7 +510,7 @@ func statusCommand() *cobra.Command {
 			if err != nil || id < 1 {
 				return cliapp.Exit(cliapp.ExitAPI, "SQL ID 无效")
 			}
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -531,7 +529,6 @@ func statusCommand() *cobra.Command {
 	return cmd
 }
 
-// sessionSummary 是「已打开的控制台会话」列表项。会话即授权：列表里没有的连接，query 会被拒。
 type sessionSummary struct {
 	SessionID      string    `json:"sessionId"`
 	Seq            int64     `json:"seq"`
@@ -550,17 +547,16 @@ func sessionName(item sessionSummary) string {
 	return fmt.Sprintf("会话 #%d", item.Seq)
 }
 
-// sessionsCommand 列出当前已打开的控制台会话——CLI 能操作哪些连接，看这里。
 func sessionsCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "sessions", Short: "控制台会话"}
 	var asJSON bool
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "列出已打开的控制台会话（只有这些连接能被 query 操作）",
+		Short:   "列出已打开的控制台会话",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := newClient()
+			client, err := cliapp.NewClient(cmd.Context(), serverURL)
 			if err != nil {
 				return err
 			}
@@ -574,7 +570,7 @@ func sessionsCommand() *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(data.Items)
 			}
 			if len(data.Items) == 0 {
-				fmt.Fprintln(cmd.ErrOrStderr(), "没有已打开的控制台会话。请先在 opsbox 窗口「数据库 → 控制台」打开一个连接的控制台。")
+				fmt.Fprintln(cmd.ErrOrStderr(), "暂无控制台会话。用 sqlctl connections list 查看连接，执行时自动打开。")
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)

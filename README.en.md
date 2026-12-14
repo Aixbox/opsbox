@@ -16,8 +16,8 @@
 opsbox is a Windows / macOS desktop app that runs entirely on your own machine — **no server deployment needed**. You keep your server connections in the app; AI agents (Claude Code, etc.) operate your servers through the bundled CLIs — and every single command passes three gates: **blocklist interception → approval → full audit**.
 
 - **Connections stay yours**: SSH / MySQL / Redis connections live in a local SQLite database, credentials encrypted with AES-256-GCM and never exposed to the agent
-- **A session is the authorization**: agents can only touch connections whose terminal / console session you have opened; close the session and access is gone — CLIs cannot open sessions on their own
-- **Approval lives only in the window**: write operations first obtain a pre-check token, then wait in the "Pending approvals" panel for your one-by-one decision; CLIs cannot self-approve
+- **Automatic sessions**: the CLI starts or restores opsbox and opens or reuses a session on the enabled connection. Closing a session does not prevent it from reopening; disable a connection to stop access
+- **You control approvals**: review pending requests in opsbox or via Windows notifications. CLIs cannot self-approve
 - **Full audit trail**: command, status, duration and exit code are all recorded; command output is encrypted at rest and retained per-day
 
 Tech stack: Wails v2 (Go + WebView) · Gin · SQLite (pure-Go modernc driver) · React 19 + HeroUI 3 + Tailwind 4.
@@ -40,10 +40,10 @@ SSH / MySQL / Redis servers
 **Five steps to hook up an agent:**
 
 1. Start opsbox and add an SSH / database / Redis connection on the "Connections" page
-2. Open that connection's terminal or console session (**no session opened = the agent has no access to that connection**)
+2. Review enabled connections and their approval policies. Subsequent CLI calls can start the app and open the session for you
 3. Top-right "AI CLI" → one-click install (the CLIs are added to your PATH; reopen your terminal afterwards)
-4. Open the connection page of the module, find **"Prompt for your AI agent"** at the bottom of the usage card, copy it with one click and paste it to your agent — the agent will first probe available connections with `sessions list` and learn the rest via `--help`; for the full protocol details see [docs/cli.md](docs/cli.md)
-5. When the agent proposes a write operation it will attach a pre-check token and ask for confirmation; you approve it in the "Pending approvals" panel. Every command can be traced on the "Logs" page
+4. Copy **"Prompt for your AI agent"** from the connection page and paste it into your agent. It asks the agent to use its interactive choice dialog (Ask User / User Input) when available. See [docs/cli.md](docs/cli.md)
+5. Confirm submission in the agent, then review the request in the "Pending approvals" panel or a Windows notification. Notifications allow immediate rejection or approval after reviewing the operation. Try "Send test notification" in Settings without connecting to a server
 
 A typical collaboration (SSH example):
 
@@ -56,7 +56,7 @@ sshctl exec prod -- "sudo systemctl restart nginx"
 # The agent must show you the full command and get your explicit consent — no rewrites, no bypassing
 
 sshctl exec prod --confirm-token <token> -- "sudo systemctl restart nginx"
-# Re-submit the exact command with the token → it enters the approval queue → you click "Approve" in the opsbox window → only then is it executed
+# Re-submit the exact command with the token → it enters the approval queue → approve in opsbox or via a Windows notification → only then is it executed
 ```
 
 ## Download
