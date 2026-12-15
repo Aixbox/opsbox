@@ -8,6 +8,7 @@ import (
 	"html"
 	"log/slog"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,32 @@ type approvalNotifier struct {
 	focus   func(api.SessionTarget)
 	decide  func(context.Context, api.Approval, bool) error
 	changed func(string)
+}
+
+func (app *App) reviewNotification(ctx context.Context, review api.Approval) bool {
+	item := NotificationReview{Key: rand.Text(), Operation: review.Operation, Connection: review.ConnectionName, Details: review.Details, ID: review.ID}
+	answer := make(chan bool, 1)
+	stop := wailsruntime.EventsOnce(app.ctx, "opsbox:review:"+item.Key, func(args ...any) {
+		answer <- len(args) == 1 && args[0] == true
+	})
+	defer stop()
+	app.reviews.mu.Lock()
+	app.reviews.items = append(app.reviews.items, item)
+	app.reviews.mu.Unlock()
+	app.showWindow(app.ctx)
+	wailsruntime.EventsEmit(app.ctx, "opsbox:review")
+	defer func() {
+		app.reviews.mu.Lock()
+		app.reviews.items = slices.DeleteFunc(app.reviews.items, func(entry NotificationReview) bool { return entry.Key == item.Key })
+		app.reviews.mu.Unlock()
+		wailsruntime.EventsEmit(app.ctx, "opsbox:review")
+	}()
+	select {
+	case accepted := <-answer:
+		return accepted && ctx.Err() == nil
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (a *App) startApprovalNotifications(parent context.Context) {
@@ -116,7 +143,7 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 	}
 	a.server.SetSubmissionHandler(func(request context.Context, review api.Approval) (bool, error) {
 		if !notifier.enabled() {
-			return false, errors.New("Windows 审批通知已关闭")
+			return false, errors.New("已关闭 Windows 审批通知")
 		}
 		deadline, stop := context.WithDeadline(request, time.UnixMilli(review.CreatedAt).Add(toastTTL))
 		defer stop()

@@ -291,7 +291,7 @@ func (a *App) SetApprovalNotifications(enabled bool) error {
 	a.cfgMu.Lock()
 	defer a.cfgMu.Unlock()
 	if a.cfgPath == "" || a.testNotification == nil {
-		return errors.New("Windows 审批通知不可用")
+		return errors.New("当前无法使用 Windows 审批通知")
 	}
 	updated := a.cfg
 	updated.DisableApprovalNotifications = !enabled
@@ -304,7 +304,7 @@ func (a *App) SetApprovalNotifications(enabled bool) error {
 
 func (a *App) TestApprovalNotification() error {
 	if a.testNotification == nil {
-		return errors.New("Windows 审批通知不可用")
+		return errors.New("当前无法使用 Windows 审批通知")
 	}
 	return a.testNotification()
 }
