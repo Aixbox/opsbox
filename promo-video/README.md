@@ -4,6 +4,12 @@
 
 通过一次磁盘空间查询演示 AI Agent 如何调用本机 `sshctl`，由 opsbox 通过 SSH 转发命令，并将结果返回对话。演示使用模拟数据。将仓库克隆到本地后，直接用浏览器打开项目页即可按章节播放。
 
+## 视频封面
+
+[16:9 横版](covers/opsbox-16x9.jpg) · [4:3 横版](covers/opsbox-4x3.jpg) · [3:4 竖版](covers/opsbox-3x4.jpg)
+
+`covers/` 里的两张 WebP 是 Magpie Image 生成的无字底图。按下方步骤安装依赖后，可在 `cover.py` 修改 `heading` 和 `subheading`，从仓库根目录执行 `& $filmPy -X utf8 promo-video/cover.py` 重新生成三张 JPG。项目页使用 16:9 横版作为播放器封面。
+
 ## 重建成片
 
 使用 Windows、Python 3.12、OpenGL 和支持 H.264 NVENC 的 NVIDIA 显卡。渲染使用 `C:/Windows/Fonts` 下的 `NotoSansSC-VF.ttf`、`consola.ttf` 和 `segoeuib.ttf`。从仓库根目录运行以下 PowerShell 命令，以便脚本找到 `build/logo.png` 和项目页。
