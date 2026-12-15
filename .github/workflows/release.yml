@@ -12,6 +12,14 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS 构建机（ARM64 排队超时时可选 Intel，产物均为通用版）
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
 
 permissions:
   contents: write
@@ -24,7 +32,7 @@ jobs:
         include:
           - os: windows-latest
             platform: windows
-          - os: macos-latest
+          - os: ${{ inputs.macos_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-latest' }}
             platform: macos
     runs-on: ${{ matrix.os }}
     steps:
