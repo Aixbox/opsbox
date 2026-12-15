@@ -46,6 +46,7 @@ export function TitleBar({ onOpenSettings, onOpenCli }: { onOpenSettings: () => 
       {/* 拖拽区只覆盖标题与空白，动作/控制按钮放在外面，避免点击被原生拖拽吞掉 */}
       <div
         className="flex min-w-0 flex-1 items-center gap-2.5 pl-4"
+        data-react-aria-top-layer=""
         style={dragAreaStyle}
         onDoubleClick={toggleMaximise}
       >
