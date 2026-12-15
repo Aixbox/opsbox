@@ -26,7 +26,7 @@ func TestApprovalNotificationActions(t *testing.T) {
 		{"disabled", "approve", ""},
 		{"stale", "reject", "reject focus"},
 		{"unreadable", "approve", "confirm focus"},
-		{"test", "approve", "confirm test:approve"},
+		{"test", "approve", "test:approve"},
 		{"failed", "approve", ""},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestApprovalNotificationActions(t *testing.T) {
 					}
 					calls = append(calls, "focus")
 				},
-				confirm: func(shown api.Approval) (bool, error) {
+				confirm: func(deadline context.Context, shown api.Approval) (bool, error) {
 					calls = append(calls, "confirm")
 					if shown != review {
 						t.Fatal("incorrect review")
@@ -119,11 +119,67 @@ func TestApprovalNotificationActions(t *testing.T) {
 	}
 }
 
-func TestNotificationReviewFallback(t *testing.T) {
-	for _, details := range []string{strings.Repeat("长", 321), "line\nbreak", "hidden\u202ecommand", "truncated\x00text"} {
-		if ok, err := confirmApproval(api.Approval{Details: details}); ok || err == nil {
-			t.Fatal("unsafe preview did not fall back to the approval panel")
-		}
+func TestSubmissionNotificationActions(test *testing.T) {
+	for _, scenario := range []struct {
+		name, action     string
+		accepted, review bool
+	}{
+		{"submit", "submit", true, false},
+		{"cancel", "cancel", false, false},
+		{"view_cancel", "view", false, true},
+		{"view_accept", "view", true, true},
+		{"disabled", "submit", false, false},
+		{"disconnected", "submit", false, false},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			ctx, cancel := context.WithCancel(test.Context())
+			defer cancel()
+			prompt := &submissionPrompt{ctx: ctx, result: make(chan bool, 2)}
+			var token string
+			reviewed := false
+			notifier := &approvalNotifier{
+				enabled: func() bool { return scenario.name != "disabled" },
+				confirm: func(ctx context.Context, review api.Approval) (bool, error) {
+					reviewed = true
+					return scenario.name == "view_accept", nil
+				},
+				push: func(payload string) error {
+					var toast struct {
+						Launch  string `xml:"launch,attr"`
+						Actions []struct {
+							Args string `xml:"arguments,attr"`
+						} `xml:"actions>action"`
+					}
+					if err := xml.Unmarshal([]byte(payload), &toast); err != nil {
+						test.Fatal(err)
+					}
+					token = strings.TrimPrefix(toast.Launch, "view:")
+					if token == toast.Launch || len(toast.Actions) != 3 || toast.Actions[1].Args != "submit:"+token || toast.Actions[2].Args != "cancel:"+token || strings.Contains(payload, "secret") || strings.Contains(payload, "approve:") {
+						test.Fatal("incorrect submission toast")
+					}
+					return nil
+				},
+			}
+			review := api.Approval{Pending: opscheck.Pending{CreatedAt: time.Now().UnixMilli()}, Details: "secret"}
+			if err := notifier.send(approvalNotice{review: review, submission: prompt}); err != nil {
+				test.Fatal(err)
+			}
+			if scenario.name == "disconnected" {
+				cancel()
+			}
+			notifier.activate(test.Context(), "approve:"+token)
+			notifier.activate(test.Context(), scenario.action+":"+token)
+			notifier.activate(test.Context(), "submit:"+token)
+			if scenario.name == "disconnected" {
+				if len(prompt.result) != 0 {
+					test.Fatal("accepted after disconnect")
+				}
+				return
+			}
+			if len(prompt.result) != 1 || <-prompt.result != scenario.accepted || reviewed != scenario.review {
+				test.Fatal("unexpected submission result")
+			}
+		})
 	}
 }
 

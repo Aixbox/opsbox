@@ -33,6 +33,14 @@ export interface SessionTarget {
   commandId?: number;
 }
 
+export interface NotificationReview {
+  key: string;
+  operation: string;
+  connection: string;
+  details: string;
+  id: number;
+}
+
 function bindings(): {
   CLIStatus?: () => Promise<CliStatus>;
   SessionTarget?: () => Promise<SessionTarget>;
@@ -45,6 +53,7 @@ function bindings(): {
   SetAutostart?: (enable: boolean) => Promise<void>;
   SetApprovalNotifications?: (enable: boolean) => Promise<void>;
   TestApprovalNotification?: () => Promise<void>;
+  NotificationReview?: () => Promise<NotificationReview | null>;
   WindowMinimise?: () => Promise<void>;
   WindowToggleMaximise?: () => Promise<void>;
   WindowIsMaximised?: () => Promise<boolean>;
@@ -55,6 +64,37 @@ function bindings(): {
 }
 
 export const desktopApi = {
+  watchReview(onReview: (review: NotificationReview | null) => void) {
+    const read = bindings()?.NotificationReview;
+    if (!read) return;
+    const { runtime } = window as unknown as {
+      runtime?: { EventsOn: (name: string, listener: () => void) => () => void };
+    };
+    let revision = 0;
+    const refresh = async () => {
+      const current = ++revision;
+      const review = await read();
+      if (current === revision) onReview(review);
+    };
+    const off = runtime?.EventsOn("opsbox:review", refresh);
+    void refresh();
+    return () => {
+      revision++;
+      off?.();
+    };
+  },
+  answerReview(key: string, accepted: boolean) {
+    const { runtime } = window as unknown as {
+      runtime?: { EventsEmit: (name: string, value: boolean) => void };
+    };
+    runtime?.EventsEmit(`opsbox:review:${key}`, accepted);
+  },
+  watchNotificationTest(onTest: (label: string) => void) {
+    const { runtime } = window as unknown as {
+      runtime?: { EventsOn: (name: string, listener: typeof onTest) => () => void };
+    };
+    return runtime?.EventsOn("opsbox:notification-test", onTest);
+  },
   watchApprovals(onChanged: (module: SessionTarget["module"]) => void) {
     const { runtime } = window as unknown as {
       runtime?: { EventsOn: (name: string, listener: typeof onChanged) => () => void };

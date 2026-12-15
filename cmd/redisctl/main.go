@@ -241,7 +241,7 @@ func connectionsCommand() *cobra.Command {
 func execCommand() *cobra.Command {
 	var commandArgs []string
 	var wait time.Duration
-	var asJSON, checkOnly bool
+	var asJSON, checkOnly, askWindows bool
 	var confirmToken string
 	cmd := &cobra.Command{
 		Use:   "exec <连接名> -- <命令...>",
@@ -252,7 +252,9 @@ readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 
 审批协议（AI agent 必读）：需审批的写命令直接执行会返回退出码 5 并给出预检令牌——
 请主动触发交互式选择框（Ask User / User Input），展示连接、完整命令及影响，提供「确认提交 / 取消」。
-仅在用户明确确认后原样重跑并加 --confirm-token <令牌>；用户在 opsbox「Redis → 待批准命令」或 Windows 通知中批准后才会执行。
+原生选择框中明确确认后，带 --confirm-token <令牌> 原样重提。
+没有原生选择框时，在 -- 前改加 --ask-windows，不带令牌。opsbox 发右下角系统通知，CLI 等待确认后自动提交。不要用 PowerShell 弹窗或重复提交。
+用户在 opsbox「Redis → 待批准命令」或 Windows 通知中批准后才会执行。
 --check 只预检不执行：不跑命令也能拿到判定结果与预检令牌（无副作用）。`,
 		Example: `  redisctl exec prod -- HGETALL user:1
   redisctl exec prod -- SET counter 100
@@ -286,6 +288,11 @@ readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 			if confirmToken != "" {
 				body["confirmToken"] = confirmToken
 			}
+			if askWindows {
+				if err := client.AskWindows(ctx, "redis", conn.ID, wait, body, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+			}
 			var result outcome
 			if err := client.Submit(ctx, "redis", conn.ID, "", wait, body, &result, cmd.ErrOrStderr()); err != nil {
 				return err
@@ -303,6 +310,9 @@ readonly 策略拒绝写命令，allow 策略全放行（仍审计）。
 	cmd.Flags().BoolVar(&asJSON, "json", false, "以 JSON 输出完整结果（便于解析，AI 优先使用）")
 	cmd.Flags().BoolVar(&checkOnly, "check", false, "只预检不执行：返回是否需要平台审批、预检令牌与指引")
 	cmd.Flags().StringVar(&confirmToken, "confirm-token", "", "审批预检令牌（需审批写命令在用户确认后携带它重新提交）")
+	cmd.Flags().BoolVar(&askWindows, "ask-windows", false, "用 opsbox 的 Windows 通知确认提交，仅适用于需审批的操作")
+	cmd.MarkFlagsMutuallyExclusive("ask-windows", "check")
+	cmd.MarkFlagsMutuallyExclusive("ask-windows", "confirm-token")
 	return cmd
 }
 

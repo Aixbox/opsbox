@@ -471,8 +471,10 @@ export function DetailDialog({
 /** 使用说明卡片里的「复制给 AI Agent 的提示词」：一键复制，用户粘给自己的 Agent 即可按协议操控 */
 export function AgentPrompt({ tool, operation }: { tool: string; operation: string }) {
   const text = `只操作我指定的 opsbox 连接。用 ${tool} connections list 查看连接，直接用 ${tool} ${operation} 执行（参数见 ${tool} ${operation} --help），应用和对应会话会自动打开。
-需要我决策、选择方案或确认操作时，请主动触发交互式选择框（Ask User / User Input），不要替我决定或只用文字询问。优先用单选、下拉或多选，简述各选项的区别和推荐理由，必要时提供自定义输入，等我选择后再继续。若当前环境不支持交互控件，请说明限制并等待明确答复。
-若 CLI 返回审批预检令牌，展示目标连接、完整操作及影响，提供「确认提交（送交 opsbox 审批）/ 取消（不提交）」。仅在我明确确认后带 --confirm-token 原样重提，等待我在 opsbox 或 Windows 通知中批准。修改操作须重新预检；拒绝、取消、超时或拦截都停止，不要自行批准或绕过。`;
+需要我决策、选择方案或确认操作时，请主动触发交互式选择框（Ask User / User Input），不要替我决定或只用文字询问。优先用单选、下拉或多选，简述各选项的区别和推荐理由，必要时提供自定义输入，等我选择后再继续。若当前环境没有原生控件，提交审批时按下方 Windows 通知流程处理，其他情况说明限制并等待明确答复。
+若 CLI 返回审批预检令牌，展示目标连接、完整操作及影响，提供「确认提交（送交 opsbox 审批）/ 取消（不提交）」。原生选择框中仅在我明确确认后带 --confirm-token 原样重提。
+如果 Agent 没有原生选择框，Windows 下改用 ${tool} ${operation} 的 --ask-windows 请求 opsbox 右下角系统通知。去掉 --check，在 -- 前加 --ask-windows，保持操作不变，不传 --confirm-token。CLI 会等待我选择并继续，不要再重提。禁止用 PowerShell、WinForms 或脚本弹窗代替。通知不可用时说明情况并等待明确答复。
+提交后等待我在 opsbox 或 Windows 通知中批准。修改操作须重新预检。拒绝、取消、超时或拦截都停止，不要自行批准或绕过。`;
   const [copied, setCopied] = useState(false);
   const copy = () => {
     const fallback = () => {

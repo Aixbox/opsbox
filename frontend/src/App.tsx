@@ -6,6 +6,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { SessionFocus, useSessionDrawer } from "~/features/session-focus";
 import { desktopApi, type SessionTarget } from "~/lib/api/desktop";
 import { AppSettingsDialog } from "~/features/app-settings-dialog";
+import { NotificationReviewDialog } from "~/features/notification-review";
 import { CliDialog } from "~/features/cli-dialog";
 import { TitleBar } from "~/features/title-bar";
 import SshLogsPage from "~/features/ssh-logs-page";
@@ -340,6 +341,7 @@ export default function App() {
       </main>
       {showCli && <CliDialog onClose={() => setShowCli(false)} />}
       {showSettings && <AppSettingsDialog onClose={() => setShowSettings(false)} />}
+      <NotificationReviewDialog />
     </div>
   );
 }

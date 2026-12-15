@@ -410,7 +410,7 @@ func schemaCommand() *cobra.Command {
 
 func queryCommand() *cobra.Command {
 	var timeout, wait time.Duration
-	var tx, asJSON, asCSV, checkOnly bool
+	var tx, asJSON, asCSV, checkOnly, askWindows bool
 	var confirmToken string
 	cmd := &cobra.Command{
 		Use:   "query <连接名> -- <SQL...>",
@@ -422,7 +422,9 @@ readonly 直接拒绝、confirm 进待批队列（批准后自动继续）、all
 
 审批协议（AI agent 必读）：confirm 策略下的写操作直接执行会返回退出码 5 并给出预检令牌——
 请主动触发交互式选择框（Ask User / User Input），展示连接、完整 SQL 及影响，提供「确认提交 / 取消」。
-仅在用户明确确认后原样重跑并加 --confirm-token <令牌>；用户在 opsbox「数据库 → 待批准写操作」或 Windows 通知中批准后才会执行。
+原生选择框中明确确认后，带 --confirm-token <令牌> 原样重提。
+没有原生选择框时，在 -- 前改加 --ask-windows，不带令牌。opsbox 发右下角系统通知，CLI 等待确认后自动提交。不要用 PowerShell 弹窗或重复提交。
+用户在 opsbox「数据库 → 待批准写操作」或 Windows 通知中批准后才会执行。
 --check 只预检不执行：不跑 SQL 也能拿到判定结果与预检令牌（无副作用）。`,
 		Example: `  sqlctl query prod -- SELECT id, name FROM users LIMIT 20
   sqlctl query prod --json -- SELECT * FROM orders WHERE created_at > '2026-01-01' LIMIT 100
@@ -458,6 +460,11 @@ readonly 直接拒绝、confirm 进待批队列（批准后自动继续）、all
 			}
 			if confirmToken != "" {
 				body["confirmToken"] = confirmToken
+			}
+			if askWindows {
+				if err := client.AskWindows(ctx, "sql", conn.ID, wait, body, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
 			}
 			var result outcome
 			if err := client.Submit(ctx, "sql", conn.ID, "", wait, body, &result, cmd.ErrOrStderr()); err != nil {
@@ -495,6 +502,9 @@ readonly 直接拒绝、confirm 进待批队列（批准后自动继续）、all
 	cmd.Flags().BoolVar(&asCSV, "csv", false, "以 CSV 输出结果行")
 	cmd.Flags().BoolVar(&checkOnly, "check", false, "只预检不执行：返回是否需要平台审批、预检令牌与指引")
 	cmd.Flags().StringVar(&confirmToken, "confirm-token", "", "审批预检令牌（需审批写操作在用户确认后携带它重新提交）")
+	cmd.Flags().BoolVar(&askWindows, "ask-windows", false, "用 opsbox 的 Windows 通知确认提交，仅适用于需审批的操作")
+	cmd.MarkFlagsMutuallyExclusive("ask-windows", "check")
+	cmd.MarkFlagsMutuallyExclusive("ask-windows", "confirm-token")
 	return cmd
 }
 

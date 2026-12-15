@@ -60,7 +60,8 @@ type ExecRequest struct {
 	SessionID string `json:"sessionId"`
 	// ConfirmToken 是审批预检令牌：CLI 提交需审批命令时必须先取得（check 接口或
 	// CHECK_REQUIRED 响应下发），Web 端人工操作不需要。json:"-" 是因为 Source 同理由 handler 按来源填充。
-	ConfirmToken string `json:"confirmToken"`
+	ConfirmToken    string `json:"confirmToken"`
+	RequireApproval bool   `json:"requireApproval,omitempty"`
 	// Source 标记来源（cli / web）：预检令牌只强制 CLI 来源，浏览器人工操作不需要。
 	Source string `json:"-"`
 }
@@ -147,6 +148,9 @@ func (s *Service) Exec(ctx context.Context, userID, connectionID int64, request 
 			return ExecOutcome{}, err
 		}
 		return ExecOutcome{ID: id, Status: "pending", Dynamic: verdict.Dynamic, DynamicReason: verdict.DynamicReason}, nil
+	}
+	if request.RequireApproval {
+		return ExecOutcome{}, invalid("审批策略已变更，已停止提交")
 	}
 	id, err := s.insertLog(ctx, connectionID, userID, "exec", request.Command, "running", options, "", false)
 	if err != nil {

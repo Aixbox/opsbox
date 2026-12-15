@@ -43,9 +43,10 @@ type Server struct {
 	log          *slog.Logger
 	version      string
 	// showUI 由宿主注册：二启进程经 POST /ui/show 请求唤出本实例的窗口。
-	showUI      func()
-	showSession func(SessionTarget)
-	opening     singleflight.Group
+	showUI        func()
+	showSession   func(SessionTarget)
+	askSubmission func(context.Context, Approval) (bool, error)
+	opening       singleflight.Group
 }
 
 // SetShowUI 注册「唤出主窗口」回调（宿主在 startup 时设置）。
@@ -80,6 +81,7 @@ func New(db *sql.DB, cipher *security.TokenCipher, log *slog.Logger, version str
 	})
 
 	engine.POST("/ui/session", s.focusSession)
+	engine.POST("/ui/confirm-submission", s.confirmSubmission)
 	group := engine.Group("/api/v1")
 
 	sshService := ssh.NewService(db, cipher, nil)

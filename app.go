@@ -43,6 +43,7 @@ type App struct {
 
 	stopNotifications context.CancelFunc
 	testNotification  func() error
+	reviews           notificationReviews
 
 	// cfgMu 保护 cfg（含 closeAction）：beforeClose 由 Wails 线程读，
 	// SetCloseAction 由前端绑定调用写，并发发生。

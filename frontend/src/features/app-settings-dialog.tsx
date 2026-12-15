@@ -17,7 +17,9 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
   const [closeAction, setCloseAction] = useState<AppSettings["closeAction"]>("tray");
   const [autostart, setAutostart] = useState(false);
   const [notifications, setNotifications] = useState(true);
-  const test = useMutation({ mutationFn: () => desktopApi.testApprovalNotification() });
+  const [tested, setTested] = useState("");
+  const test = useMutation({ mutationFn: () => desktopApi.testApprovalNotification(), onMutate: () => setTested("") });
+  useEffect(() => desktopApi.watchNotificationTest(setTested), []);
 
   useEffect(() => {
     if (settings.data) {
@@ -87,14 +89,14 @@ export function AppSettingsDialog({ onClose }: { onClose: () => void }) {
                 label="Windows 审批通知"
                 selected={notifications}
                 onChange={setNotifications}
-                description="有新请求时，系统通知显示连接名和操作类型，不显示命令原文。可直接拒绝，或点击「批准…」核对详情后确认。"
+                description="在 Windows 右下角显示连接名和操作类型，隐藏命令原文。可以直接拒绝，或点「批准…」在 opsbox 内核对详情。"
               />
               <div className="flex items-center gap-2">
                 <Button type="button" size="sm" variant="secondary" isDisabled={test.isPending} onPress={() => test.mutate()}>
                   发送测试通知
                 </Button>
                 <span className="text-xs text-muted" role="status">
-                  {test.isSuccess ? "已提交给 Windows。若未看到，请检查系统通知和勿扰设置。" : "仅测试按钮，不连接服务器。"}
+                  {tested ? `已收到「${tested}」，未执行任何操作。` : test.isSuccess ? "已发送。若未看到右下角横幅，请检查系统通知和勿扰设置。" : "仅测试按钮，不连接服务器。"}
                 </span>
               </div>
               {test.isError && <Notice status="danger" title="测试通知发送失败">{errorMessage(test.error)}</Notice>}

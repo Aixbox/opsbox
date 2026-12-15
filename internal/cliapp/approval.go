@@ -26,6 +26,39 @@ func IsCheckRequired(err error) bool {
 	return strings.HasSuffix(APIErrorCode(err), "_CHECK_REQUIRED")
 }
 
+func (client *Client) AskWindows(ctx context.Context, module string, id int64, wait time.Duration, body map[string]any, stderr io.Writer) error {
+	if wait <= 0 || body["confirmToken"] != nil {
+		return Exit(ExitAPI, "--ask-windows 需要正数 --wait，且不能与 --confirm-token 同用")
+	}
+	deadline, cancel := context.WithTimeout(ctx, min(wait, 5*time.Minute))
+	defer cancel()
+	request := map[string]any{"module": module, "connectionId": id, "operation": body}
+	var result struct {
+		Confirmed bool   `json:"confirmed"`
+		Token     string `json:"token"`
+	}
+	fmt.Fprintln(stderr, "正在请求 opsbox 右下角 Windows 通知确认提交。未收到横幅时可查看通知中心。")
+	status, err := client.Do(deadline, http.MethodPost, "/ui/confirm-submission", request, &result)
+	if deadline.Err() != nil {
+		return Exit(ExitRejected, "提交确认已取消或超时，未提交操作")
+	}
+	if err != nil {
+		switch status {
+		case http.StatusNotFound:
+			return Exit(ExitAPI, "当前 opsbox 不支持 Windows 提交确认，请升级桌面应用")
+		case http.StatusConflict:
+			return Exit(ExitRejected, "%v", err)
+		}
+		return err
+	}
+	if !result.Confirmed || result.Token == "" {
+		return Exit(ExitRejected, "未收到明确确认，未提交操作")
+	}
+	body["confirmToken"] = result.Token
+	body["requireApproval"] = true
+	return nil
+}
+
 func (c *Client) Submit(ctx context.Context, module string, id int64, sessionID string, wait time.Duration, body map[string]any, out any, stderr io.Writer) error {
 	operation := "exec"
 	if module == "sql" {
@@ -75,7 +108,7 @@ func ReportCheckOutcome(check CheckOutcome, stdout, stderr io.Writer, asJSON boo
 		return nil
 	case "approval":
 		if !asJSON {
-			fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（--check 仅预检不执行；确认后重新执行原命令并加 --confirm-token <token>）\n", check.Guidance, check.Token)
+			fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（--check 仅预检。确认提交方式二选一，--confirm-token 或 --ask-windows）\n", check.Guidance, check.Token)
 		}
 		return &ExitError{Code: ExitApprovalNeeded}
 	default: // blocked
@@ -97,7 +130,7 @@ func ReportCheckRequired(err error, confirmFlag string, stderr io.Writer) error 
 }
 
 func reportApproval(check CheckOutcome, confirmFlag string, stderr io.Writer) error {
-	fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（未提交。仅在用户明确确认后，原样重跑并加上 %s %s，命令会进入待批队列）\n",
+	fmt.Fprintf(stderr, "%s\n预检令牌：%s\n（未提交。二选一：用户已明确确认时加 %s %s 原样重提，或仅加 --ask-windows 等待系统通知确认。不要重复提交）\n",
 		check.Guidance, check.Token, confirmFlag, check.Token)
 	return &ExitError{Code: ExitApprovalNeeded}
 }

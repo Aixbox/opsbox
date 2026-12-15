@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,6 +48,11 @@ func TestConsoleFocusAndApproval(t *testing.T) {
 	server, client, focus := sessionServer(t)
 	pending := make(chan opscheck.Pending, 8)
 	server.SetPendingHandler(func(request opscheck.Pending) { pending <- request })
+	prompts := make(chan Approval, 4)
+	server.SetSubmissionHandler(func(ctx context.Context, review Approval) (bool, error) {
+		prompts <- review
+		return true, nil
+	})
 	ctx := t.Context()
 	for _, item := range []struct {
 		module, operation, logs, payload, write string
@@ -84,7 +90,16 @@ func TestConsoleFocusAndApproval(t *testing.T) {
 			if err := json.Unmarshal([]byte(item.write), &body); err != nil {
 				t.Fatal(err)
 			}
-			body["confirmToken"] = check.Token
+			if err := client.AskWindows(ctx, item.module, conn.ID, time.Second, body, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if len(prompts) != 1 || len(pending) != 0 || body["confirmToken"] != check.Token || body["requireApproval"] != true {
+				t.Fatal("confirmation must only authorize submission")
+			}
+			preview := <-prompts
+			if preview.Module != item.module || preview.ConnectionID != conn.ID || preview.ConnectionName != "local" || !strings.Contains(preview.Details, "demo") {
+				t.Fatalf("incorrect preview: %+v", preview)
+			}
 			var result struct {
 				ID     int64
 				Status string
@@ -135,11 +150,20 @@ func TestSSHAutoSession(t *testing.T) {
 	server, client, focus := sessionServer(t)
 	pending := make(chan opscheck.Pending, 8)
 	server.SetPendingHandler(func(request opscheck.Pending) { pending <- request })
+	prompts := make(chan Approval, 2)
+	server.SetSubmissionHandler(func(ctx context.Context, review Approval) (bool, error) {
+		prompts <- review
+		return false, nil
+	})
 	ctx := t.Context()
 	input := ssh.ConnectionInput{Name: "demo", Host: "127.0.0.1", Port: remote.Port, Username: remote.User, AuthType: "password", Password: &remote.Password, ExecPolicy: "approve"}
 	conn, err := server.sshService.CreateConnection(ctx, 1, input)
 	if err != nil {
 		t.Fatal(err)
+	}
+	body := map[string]any{"command": "echo demo"}
+	if err := client.AskWindows(ctx, "ssh", conn.ID, time.Second, body, io.Discard); err == nil || len(prompts) != 1 || (<-prompts).Details != "echo demo" || body["confirmToken"] != nil || len(focus) != 0 || len(pending) != 0 || len(remote.Commands()) != 0 {
+		t.Fatalf("cancelled submission: %v", err)
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -217,6 +241,12 @@ func TestSSHAutoSession(t *testing.T) {
 	}
 	if _, err := client.FocusSession(ctx, "ssh", direct.ID, selected.SessionID, 0, io.Discard); err == nil {
 		t.Fatal("wrong connection accepted")
+	}
+	if err := client.AskWindows(ctx, "ssh", direct.ID, time.Second, body, io.Discard); err == nil || len(prompts) != 0 || len(remote.Commands()) != 0 {
+		t.Fatal("notification mode should stop for direct execution")
+	}
+	if err := client.Submit(ctx, "ssh", direct.ID, "", 0, map[string]any{"command": "echo demo", "requireApproval": true, "confirmToken": "old"}, &result, &stderr); err == nil || len(remote.Commands()) != 0 {
+		t.Fatal("changed approval policy allowed a direct execution")
 	}
 	if err := client.Submit(ctx, "ssh", direct.ID, "", 0, map[string]any{"command": "echo ok"}, &result, &stderr); err != nil || result.Status != "success" || len(remote.Commands()) != 1 || len(pending) != 0 {
 		t.Fatalf("audit exec: %+v %v", result, err)

@@ -56,7 +56,8 @@ type ExecRequest struct {
 	Args []string `json:"args"`
 	// ConfirmToken 是审批预检令牌：CLI 提交需审批写命令时必须先取得（check 接口或
 	// CHECK_REQUIRED 响应下发），Web 端人工操作不需要。
-	ConfirmToken string `json:"confirmToken"`
+	ConfirmToken    string `json:"confirmToken"`
+	RequireApproval bool   `json:"requireApproval,omitempty"`
 	// Source 标记来源（cli / web），只用于控制台面板的展示区分，由 handler 按认证方式填充。
 	Source string `json:"-"`
 }
@@ -192,6 +193,9 @@ func (s *Service) Exec(ctx context.Context, userID, connectionID int64, request 
 		}
 	}
 
+	if request.RequireApproval {
+		return ExecOutcome{}, invalid("审批策略已变更，已停止提交")
+	}
 	// 6. 直接执行（读命令，或 allow 策略的写命令）
 	id, err := s.insertLog(ctx, connectionID, userID, display, "running", LogOptions{Args: args, Reason: verdict.Reason}, "", false)
 	if err != nil {

@@ -123,7 +123,7 @@ export function CliDialog({ onClose }: { onClose: () => void }) {
                     <ul className="mt-1 list-disc space-y-1 pl-4">
                       <li>CLI 自动启动应用并打开对应终端 / 控制台。结束会话后仍可重新打开；要停止访问请停用连接。</li>
                       <li>把「连接」页底部的提示词复制给 Agent，即可直接使用 CLI，无需额外配置。</li>
-                      <li>提示词会引导 Agent 触发交互式选择框（Ask User / User Input）。确认提交后，仍需你在 opsbox 或 Windows 通知中批准。</li>
+                      <li>提示词会引导 Agent 触发交互式选择框（Ask User / User Input）。没有原生选择框时可用 --ask-windows 在右下角确认提交，之后仍需你批准。</li>
                       <li>退出码：0 成功；1 远端失败；2 被拦截/拒绝；3 超时；4 服务不可达；5 需审批确认。</li>
                     </ul>
                   </div>

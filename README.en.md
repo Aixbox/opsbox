@@ -43,7 +43,7 @@ SSH / MySQL / Redis servers
 2. Review enabled connections and their approval policies. Subsequent CLI calls can start the app and open the session for you
 3. Top-right "AI CLI" → one-click install (the CLIs are added to your PATH; reopen your terminal afterwards)
 4. Copy **"Prompt for your AI agent"** from the connection page and paste it into your agent. It asks the agent to use its interactive choice dialog (Ask User / User Input) when available. See [docs/cli.md](docs/cli.md)
-5. Confirm submission in the agent, then review the request in the "Pending approvals" panel or a Windows notification. Notifications allow immediate rejection or approval after reviewing the operation. Try "Send test notification" in Settings without connecting to a server
+5. Confirm submission in the agent or use `--ask-windows` for a native Windows banner when the agent lacks interactive controls. Review pending requests in opsbox or via a Windows notification. Try "Send test notification" in Settings without connecting to a server
 
 A typical collaboration (SSH example):
 

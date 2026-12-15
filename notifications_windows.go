@@ -15,7 +15,6 @@ import (
 
 	"git.sr.ht/~jackmordaunt/go-toast/v2/wintoast"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-	"golang.org/x/sys/windows"
 
 	"opsbox/internal/api"
 	"opsbox/internal/platform/opscheck"
@@ -28,15 +27,21 @@ const (
 )
 
 type approvalNotice struct {
-	review api.Approval
-	test   bool
+	review     api.Approval
+	test       bool
+	submission *submissionPrompt
+}
+
+type submissionPrompt struct {
+	ctx    context.Context
+	result chan bool
 }
 
 type approvalNotifier struct {
 	notices sync.Map
 	push    func(string) error
 	enabled func() bool
-	confirm func(api.Approval) (bool, error)
+	confirm func(context.Context, api.Approval) (bool, error)
 	tested  func(string)
 	focus   func(api.SessionTarget)
 	decide  func(context.Context, api.Approval, bool) error
@@ -48,21 +53,21 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 	a.stopNotifications = cancel
 	notifier := &approvalNotifier{
 		enabled: a.approvalNotificationsEnabled,
-		confirm: func(review api.Approval) (bool, error) {
+		confirm: func(deadline context.Context, review api.Approval) (bool, error) {
 			if review.ID != 0 {
-				latest, err := a.server.PendingApproval(ctx, review.Pending)
+				latest, err := a.server.PendingApproval(deadline, review.Pending)
 				if err != nil || latest != review {
 					return false, api.ErrNotPending
 				}
 			}
-			return confirmApproval(review)
+			return a.reviewNotification(deadline, review), nil
 		},
 		focus:   a.focusSession,
 		decide:  a.server.DecideApproval,
 		changed: func(module string) { wailsruntime.EventsEmit(ctx, "opsbox:approval", module) },
 		tested: func(action string) {
 			label := map[string]string{"view": "查看详情", "approve": "批准", "reject": "拒绝"}[action]
-			_, _ = notificationDialog("测试通知：已选择「"+label+"」。没有连接服务器或执行操作。", windows.MB_OK|windows.MB_ICONINFORMATION)
+			wailsruntime.EventsEmit(ctx, "opsbox:notification-test", label)
 		},
 		push: func(payload string) error {
 			if err := wintoast.SetAppData(wintoast.AppData{AppID: toastAppID, GUID: toastGUID}); err != nil {
@@ -72,7 +77,11 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 		},
 	}
 	pending := make(chan opscheck.Pending, 32)
-	tests := make(chan chan error)
+	type delivery struct {
+		notice approvalNotice
+		result chan error
+	}
+	requests := make(chan delivery)
 	a.server.SetPendingHandler(func(request opscheck.Pending) {
 		notifier.changed(request.Module)
 		if !notifier.enabled() {
@@ -84,12 +93,12 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 			slog.Warn("approval notification queue full", "module", request.Module, "id", request.ID)
 		}
 	})
-	a.testNotification = func() error {
-		deadline, stop := context.WithTimeout(ctx, 5*time.Second)
+	deliver := func(parent context.Context, notice approvalNotice) error {
+		deadline, stop := context.WithTimeout(parent, 5*time.Second)
 		defer stop()
 		result := make(chan error, 1)
 		select {
-		case tests <- result:
+		case requests <- delivery{notice: notice, result: result}:
 		case <-deadline.Done():
 			return deadline.Err()
 		}
@@ -100,6 +109,29 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 			return deadline.Err()
 		}
 	}
+	a.testNotification = func() error {
+		return deliver(ctx, approvalNotice{test: true, review: api.Approval{
+			Pending: opscheck.Pending{CreatedAt: time.Now().UnixMilli()}, ConnectionName: "本地演示（不连接服务器）",
+		}})
+	}
+	a.server.SetSubmissionHandler(func(request context.Context, review api.Approval) (bool, error) {
+		if !notifier.enabled() {
+			return false, errors.New("Windows 审批通知已关闭")
+		}
+		deadline, stop := context.WithDeadline(request, time.UnixMilli(review.CreatedAt).Add(toastTTL))
+		defer stop()
+		prompt := &submissionPrompt{ctx: deadline, result: make(chan bool, 1)}
+		if err := deliver(deadline, approvalNotice{review: review, submission: prompt}); err != nil {
+			return false, err
+		}
+		select {
+		case confirmed := <-prompt.result:
+			return confirmed && notifier.enabled() && deadline.Err() == nil && ctx.Err() == nil, nil
+		case <-deadline.Done():
+		case <-ctx.Done():
+		}
+		return false, nil
+	})
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -112,13 +144,8 @@ func (a *App) startApprovalNotifications(parent context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case result := <-tests:
-				result <- notifier.send(approvalNotice{test: true, review: api.Approval{
-					Pending:        opscheck.Pending{CreatedAt: time.Now().UnixMilli()},
-					Operation:      "测试审批",
-					ConnectionName: "本地演示（不连接服务器）",
-					Details:        "仅测试通知按钮，不会提交或执行任何操作。",
-				}})
+			case request := <-requests:
+				request.result <- notifier.send(request.notice)
 			case request := <-pending:
 				if !notifier.enabled() {
 					continue
@@ -145,18 +172,31 @@ func (notifier *approvalNotifier) send(notice approvalNotice) error {
 	}
 	token := rand.Text()
 	notifier.notices.Store(token, notice)
-	if err := notifier.push(approvalXML(notice.review, token)); err != nil {
+	if err := notifier.push(approvalXML(notice, token)); err != nil {
 		notifier.notices.Delete(token)
 		return err
 	}
-	time.AfterFunc(notice.remaining(), func() { notifier.notices.Delete(token) })
+	if notice.submission != nil {
+		context.AfterFunc(notice.submission.ctx, func() { notifier.notices.Delete(token) })
+	} else {
+		time.AfterFunc(notice.remaining(), func() { notifier.notices.Delete(token) })
+	}
 	return nil
 }
 
-func approvalXML(review api.Approval, token string) string {
+func approvalXML(notice approvalNotice, token string) string {
+	review := notice.review
 	title := fmt.Sprintf("%s #%d 待批准", review.Operation, review.ID)
-	if review.ID == 0 {
+	description := "批准前会在 opsbox 内核对详情。按钮 5 分钟内有效。"
+	positive, negative, accept, decline := "批准…", "拒绝", "approve", "reject"
+	if notice.submission != nil {
+		title = review.Operation + " · 确认提交"
+		description = "仅送交审批，批准后才会执行。点击正文核对详情。"
+		positive, negative, accept, decline = "送交审批", "取消", "submit", "cancel"
+	} else if notice.test {
 		title = "审批通知测试"
+		description = "仅测试按钮，结果显示在应用设置中。"
+		positive = "批准"
 	}
 	name := []rune(strings.Map(func(char rune) rune {
 		if !unicode.IsPrint(char) {
@@ -167,46 +207,70 @@ func approvalXML(review api.Approval, token string) string {
 	if len(name) > 36 {
 		name = append(name[:36], '…')
 	}
-	return fmt.Sprintf(`<toast activationType="foreground" launch="view:%[1]s">
+	return fmt.Sprintf(`<toast activationType="foreground" duration="long" launch="view:%[1]s">
 <visual><binding template="ToastGeneric">
 <text>%[2]s</text>
 <text>连接：%[3]s</text>
-<text>批准前会显示操作详情。按钮 5 分钟内有效。</text>
+<text>%[4]s</text>
 </binding></visual>
 <actions>
 <action activationType="foreground" content="查看详情" arguments="view:%[1]s"/>
-<action activationType="foreground" content="批准…" arguments="approve:%[1]s"/>
-<action activationType="foreground" content="拒绝" arguments="reject:%[1]s"/>
-</actions></toast>`, token, html.EscapeString(title), html.EscapeString(string(name)))
+<action activationType="foreground" content="%[5]s" arguments="%[7]s:%[1]s"/>
+<action activationType="foreground" content="%[6]s" arguments="%[8]s:%[1]s"/>
+</actions></toast>`, token, html.EscapeString(title), html.EscapeString(string(name)), description, positive, negative, accept, decline)
 }
 
 func (notifier *approvalNotifier) activate(ctx context.Context, args string) {
 	action, token, ok := strings.Cut(args, ":")
-	if !ok || (action != "view" && action != "approve" && action != "reject") {
+	if !ok {
 		return
 	}
-	value, ok := notifier.notices.LoadAndDelete(token)
+	value, ok := notifier.notices.Load(token)
 	if !ok {
 		return
 	}
 	notice := value.(approvalNotice)
-	if ctx.Err() != nil || notice.remaining() <= 0 || (!notice.test && !notifier.enabled()) {
+	if notice.submission != nil {
+		if action != "view" && action != "submit" && action != "cancel" {
+			return
+		}
+	} else if action != "view" && action != "approve" && action != "reject" {
 		return
 	}
-	review := notice.review
-	if action == "approve" {
-		confirmed, err := notifier.confirm(review)
-		if err != nil && !notice.test {
-			notifier.focus(review.Target)
-			return
-		}
-		if !confirmed || err != nil {
-			return
-		}
+	if _, ok := notifier.notices.LoadAndDelete(token); !ok || ctx.Err() != nil || notice.remaining() <= 0 {
+		return
 	}
 	if notice.test {
 		notifier.tested(action)
 		return
+	}
+	review := notice.review
+	if prompt := notice.submission; prompt != nil {
+		if prompt.ctx.Err() != nil {
+			return
+		}
+		confirmed := action == "submit"
+		if action == "view" && notifier.enabled() {
+			accepted, err := notifier.confirm(prompt.ctx, review)
+			confirmed = accepted && err == nil
+		}
+		prompt.result <- confirmed && notifier.enabled() && prompt.ctx.Err() == nil && ctx.Err() == nil && notice.remaining() > 0
+		return
+	}
+	if !notifier.enabled() {
+		return
+	}
+	if action == "approve" {
+		deadline, cancel := context.WithTimeout(ctx, notice.remaining())
+		defer cancel()
+		confirmed, err := notifier.confirm(deadline, review)
+		if err != nil {
+			notifier.focus(review.Target)
+			return
+		}
+		if !confirmed || deadline.Err() != nil {
+			return
+		}
 	}
 	if ctx.Err() != nil || !notifier.enabled() {
 		return
@@ -221,25 +285,4 @@ func (notifier *approvalNotifier) activate(ctx context.Context, args string) {
 		return
 	}
 	notifier.changed(review.Module)
-}
-
-func confirmApproval(review api.Approval) (bool, error) {
-	if len([]rune(review.Details)) > 320 || strings.IndexFunc(review.ConnectionName+review.Details, func(char rune) bool {
-		return !unicode.IsPrint(char)
-	}) >= 0 {
-		return false, errors.New("请在应用内查看完整操作")
-	}
-	message := fmt.Sprintf("%s #%d\n连接：%s\n\n%s\n\n确定批准此操作？取消将保留待批状态。", review.Operation, review.ID, review.ConnectionName, review.Details)
-	answer, err := notificationDialog(message, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2|windows.MB_ICONWARNING)
-	const idOK = 1
-	return answer == idOK, err
-}
-
-func notificationDialog(message string, flags uint32) (int32, error) {
-	text, err := windows.UTF16PtrFromString(message)
-	if err != nil {
-		return 0, err
-	}
-	caption, _ := windows.UTF16PtrFromString("opsbox · 审批")
-	return windows.MessageBox(0, text, caption, flags|windows.MB_SETFOREGROUND)
 }

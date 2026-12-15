@@ -44,7 +44,8 @@ type QueryRequest struct {
 	TimeoutSeconds int    `json:"timeoutSeconds"`
 	// ConfirmToken 是审批预检令牌：CLI 提交需审批写操作时必须先取得（check 接口或
 	// CHECK_REQUIRED 响应下发），Web 端人工操作不需要。
-	ConfirmToken string `json:"confirmToken"`
+	ConfirmToken    string `json:"confirmToken"`
+	RequireApproval bool   `json:"requireApproval,omitempty"`
 	// Source 标记来源（cli / web），只用于控制台面板的展示区分，由 handler 按认证方式填充。
 	Source string `json:"-"`
 }
@@ -153,6 +154,9 @@ func (s *Service) Query(ctx context.Context, userID, connectionID int64, request
 			s.broadcastOutcome(connectionID, userID, request.Source, request.SQL, outcome)
 			return outcome, nil
 		}
+	}
+	if request.RequireApproval {
+		return QueryOutcome{}, invalid("审批策略已变更，已停止提交")
 	}
 	id, err := s.insertLog(ctx, connectionID, userID, string(kind), request.SQL, "running", options, "", false)
 	if err != nil {
