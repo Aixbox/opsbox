@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>都用上 AI 编程了，怎么还在手动运维？｜opsbox 宣传片设计方案</title>
+  <style>
+    :root {
+      --ink: #10151f;
+      --paper: #f6f7f8;
+      --mono: 'IBM Plex Mono', Consolas, monospace;
+      --cyan: #73edff;
+      --gold: #ffca70;
+      --alert: #ff754e;
+      color: var(--ink);
+      background: var(--paper);
+      font: 16px/1.65 Inter, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+    }
+    * { box-sizing: border-box }
+    body, h1, h2, h3, p, figure, ol, dl, dd { margin: 0 }
+    a { color: inherit; text-underline-offset: .3em }
+    button, input { cursor: pointer }
+    button { font: inherit; color: inherit; border: 0; background: transparent; padding: 0 }
+    :focus-visible { outline: 3px solid #ed9d0a; outline-offset: 4px }
+    code, time { font-family: var(--mono) }
+    code { overflow-wrap: anywhere }
+    .wrap { width: min(91%, 1360px); margin: auto }
+    .mast { background: #080c14; color: #f6faff }
+    header, nav, .brand, .controls, footer, .section-title, .row { display: flex; align-items: center }
+    header, footer, .section-title, .row { justify-content: space-between }
+    header { min-height: 73px; border-bottom: 1px solid #ffffff23 }
+    .brand { gap: 10px; font-weight: 700; font-size: 22px; letter-spacing: -.045em }
+    .brand small { border-left: 1px solid #354150; margin-left: 6px; padding-left: 16px }
+    .brand small, nav { font-size: 14px; font-weight: 500; letter-spacing: .03em; color: #c0cadd }
+    nav { gap: 28px }
+    nav a { text-decoration: none }
+    nav a:hover { color: white; text-decoration: underline }
+    .mark { position: relative; width: 1.45em; height: 1.45em; border-radius: 21%; background: linear-gradient(135deg,#12263b,#2c7acd) }
+    .mark::before, .mark::after { position: absolute; content: ''; background: white }
+    .mark::before { inset: 0; clip-path: polygon(20% 20%,60% 46%,20% 72%,15% 64%,43% 46%,15% 28%) }
+    .mark::after { left: 54%; top: 67%; width: 30%; height: 10%; border-radius: .1em }
+    .hero { display: grid; grid-template-columns: 36fr 64fr; gap: 4%; align-items: center; padding: clamp(44px,5vw,80px) 0 }
+    .intro { padding-bottom: 4% }
+    .intro small { font: 600 14px/1.5 var(--mono); color: var(--cyan) }
+    h1 { font-size: clamp(26px,3.18vw,47px); line-height: 1.34; letter-spacing: -.045em; margin: 18px 0 22px }
+    h1 span { color: var(--alert) }
+    .intro p { color: #c1cce0; font-size: clamp(14px,1.15vw,18px); line-height: 1.85; max-width: 25em }
+    .intro b { font-weight: 600; color: #fff }
+    .watch { display: inline-block; margin-top: 1.25em; color: var(--cyan); font-weight: 650 }
+    figure { min-width: 0 }
+    .controls { gap: 14px; padding-top: 17px; font-size: 14px }
+    #play { background: #f5f8ff; color: #071322; border-radius: 22px; padding: 7px 16px; font-weight: 650; flex-shrink: 0 }
+    #play:hover { background: var(--cyan) }
+    #seek { accent-color: var(--cyan); width: 100%; min-width: 10px; margin: 0 }
+    #clock { flex-shrink: 0; color: #ced8e6; font: 13px var(--mono) }
+    #sound { color: #c6d0e1; flex-shrink: 0; padding-block: 5px }
+    figcaption { font-size: 13px; color: #a3b2c8; margin-top: 12px; display: flex; justify-content: space-between; gap: 10px }
+    #scene-title { color: var(--cyan) }
+
+    /* The preview and the shot list share the same clock. */
+    #film {
+      container-type: inline-size;
+      position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16/9;
+      border-radius: 12px; background: #0b0f19;
+      box-shadow: 0 22px 68px #0006, 0 0 0 1px #ffffff2b;
+    }
+    .scene { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 3cqw; font-size: 2.5cqw; background: radial-gradient(ellipse at 50% 20%,#173960,#0b1424 59%,#060b14) }
+    .scene[hidden], [hidden] { display: none }
+    .scene h2 { font-size: 4.65cqw; line-height: 1.3; letter-spacing: -.04em; text-align: center }
+    .scene small { color: #bbcce0; font: 500 2.1cqw/1.4 var(--mono) }
+    .scene .blue { color: var(--cyan) }
+    .scene .gold { color: var(--gold) }
+    .scene .hot { color: var(--alert) }
+    .scene .sub { color: #d9e6fa; font-size: 2.65cqw; text-align: center }
+    .scene .window { width: 72%; background: #101925; padding: 3cqw; border-radius: 2.1cqw; border: .14cqw solid #ffffff30; box-shadow: 0 3cqw 7cqw #0006 }
+    .scene .row { gap: 2cqw }
+    .switch { display: grid; justify-items: end; align-items: center }
+    .switch > * { grid-area: 1/1 }
+    .scene .field { background: #1b293a; border-radius: 1.1cqw; padding: 1.6cqw 2cqw; margin: 2cqw 0 }
+    .scene .action { padding: .8cqw 2cqw; background: #2069df; color: #fff; border-radius: 1.2cqw; font-size: 2.4cqw; font-weight: 600 }
+    .scene .done { background: #143f38; color: #72f4c5 }
+    .scene .terminal { border-radius: 1.5cqw; background: #050911; border: 1px solid #304158; padding: 2cqw; color: #eaf3ff; font: 500 3.65cqw/1.5 var(--mono) }
+    .scene .question { border-radius: 2cqw 2cqw .3cqw 2cqw; padding: 1.3cqw 2.4cqw; background: #245bc2; font-weight: 600; font-size: 3.2cqw }
+    .scene .appear, .scene .expand, .scene .packet, .scene .motion {
+      animation: appear .42s cubic-bezier(.16,.78,.21,1) both paused;
+      animation-delay: calc(var(--at,0s) - var(--local,0s));
+    }
+    @keyframes appear { from { opacity: 0; transform: translateY(2cqw) } to { opacity: 1; transform: translateY(0) } }
+    .scene .expand { animation-name: expand; animation-duration: .72s }
+    @keyframes expand { from { transform: scale(.78); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+    .chat { width: 86%; display: grid; gap: 2cqw; justify-items: start }
+    .chat .question { justify-self: end }
+    .chat .result { font-weight: 600; font-size: 3.2cqw }
+    #build .chat { position: absolute; bottom: 8cqw }
+    #continue .chat { position: absolute; inset: 0 7%; align-content: end; padding-bottom: 14cqw }
+    #continue .result { position: absolute; bottom: 8cqw; animation-name: resume; animation-duration: .6s }
+    @keyframes resume { from { transform: none } to { transform: translateY(-24cqw) } }
+    .cursor { display: inline-block; width: 1.7cqw; height: 3cqw; vertical-align: -.25cqw; background: var(--cyan); box-shadow: 0 0 1.1cqw #41efff94 }
+    .editor { width: 100%; background: #050911b8; border: .15cqw solid #39485d; border-radius: 1.8cqw; padding: 2.3cqw 3cqw; font: 2.9cqw/1.55 var(--mono) }
+    .editor div { white-space: nowrap }
+    .editor .motion { animation-name: type; animation-timing-function: steps(23); animation-duration: .45s }
+    @keyframes type { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+    #switcher {
+      background: radial-gradient(ellipse at 84% 43%,#ad351c 0,#471b15 28%,transparent 60%),linear-gradient(128deg,#11223d,#080b12 52%);
+      isolation: isolate;
+    }
+    #switcher::before { content: ''; position: absolute; inset: 0; background: radial-gradient(#ffffff24 .09cqw,transparent .12cqw) 0 0 / 1.25cqw 1.25cqw; z-index:-1 }
+    #switcher h2 { text-align: left; justify-self: start; margin-left: 6.5cqw; font-size: 4.6cqw; letter-spacing: -.04em; line-height: 1.4 }
+    #switcher h2 span { display: block; font-size: 7.8cqw; letter-spacing: -.065em; line-height: 1.18 }
+    .caps { position: absolute; right: 6%; top: 22%; display: flex; gap: 1.8cqw; transform: perspective(105cqw) rotateX(29deg) rotateZ(-17deg) }
+    .caps kbd.motion {
+      width: 19.5cqw; height: 17cqw; padding: 1.7cqw 2.6cqw; border-radius: 3.2cqw;
+      color: #111722; font: 700 5.3cqw/1.4 Arial,sans-serif; letter-spacing: -.055em;
+      background: linear-gradient(134deg,#fbfbf5,#bbc1c6); border: .36cqw solid #fff9;
+      box-shadow: 0 .7cqw 0 #999da5,0 2.2cqw 0 #697482,0 2.8cqw 0 #434956,0 4cqw 3cqw #0008,inset 0 -1cqw 1.1cqw #fff6;
+      animation-name: press; animation-duration: 3.92s;
+    }
+    .caps kbd:last-child { --at: .09s; background: linear-gradient(135deg,#ff955e,#ff491c); border-color: #ffad80; box-shadow: 0 .7cqw 0 #d6421c,0 2.2cqw 0 #ac3013,0 2.8cqw 0 #77200d,0 4cqw 3cqw #0008,inset 0 -.7cqw 1cqw #ffb27b77 }
+    @keyframes press {
+      0% { transform: translateY(-2cqw) }
+      8% { transform: translateY(2cqw) scale(.94) }
+      19%, 86% { transform: translateY(1.1cqw) scale(.98) }
+      100% { transform: translateY(-3cqw) rotate(8deg); opacity: 0 }
+    }
+    .switch-stack { position: absolute; bottom: 6%; right: 5%; display: flex; gap: 1.2cqw }
+    .switch-stack code { background: #171720; border: .13cqw solid #fff5; border-radius: .9cqw; width: 14cqw; box-shadow: 0 1cqw 2cqw #0004; font-size: 2cqw; text-align: center; color: #ffe5d8; padding-bottom: .7cqw }
+    .switch-stack code::before { content: '• • •'; display: block; color: #ff9b7c; background: #ffffff14; border-radius: .9cqw .9cqw 0 0; text-align: left; font: 1.6cqw/1.45 var(--mono); padding-left: .8cqw; margin-bottom: .7cqw }
+    .switch-stack .motion { animation-name: rewind; animation-duration: 3.3s; animation-timing-function: linear }
+    @keyframes rewind {
+      0%, 100% { opacity: 0; transform: translate(var(--from),-12cqw) scale(.22) rotate(-18deg) }
+      11%, 88% { opacity: 1; transform: none }
+    }
+    .transfer { width: 86%; display: grid; gap: 1.7cqw }
+    .transfer .terminal { font-size: 2.66cqw; padding: 1.7cqw 2.2cqw }
+    .progress { height: .72cqw; background: #344157; overflow: hidden; border-radius: 1cqw }
+    .progress .motion { display: block; background: var(--cyan); height: 100%; transform-origin: left; animation-name: load; animation-duration: 1.8s; --at:.35s }
+    @keyframes load { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+    .transfer .sizes { margin-top: .4cqw; font: 500 2.58cqw/1.6 var(--mono) }
+    .scene .pair { display: flex; align-items: center; gap: 1.2cqw }
+    .scene .pair .mark { font-size: 2cqw }
+    .key { position: relative; display: inline-block; vertical-align: middle; width: 4.8cqw; height: 2.4cqw; color: var(--gold); filter: drop-shadow(0 0 1cqw #ffb52b60) }
+    .key::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 2.4cqw; box-sizing: border-box; border: .57cqw solid currentColor; border-radius: 50% }
+    .key::after { content: ''; position: absolute; top: .93cqw; right: 0; width: 2.6cqw; height: 1.15cqw; background: currentColor; clip-path: polygon(0 0,100% 0,100% 100%,78% 100%,78% 48%,59% 48%,59% 80%,38% 80%,38% 48%,0 48%) }
+    #flow { grid-template-rows: 6.7cqw 21cqw 8cqw; align-items: center }
+    #flow .sub { grid-area: 3 / 1 }
+    .route { width: 90%; position: relative; display: grid; grid-template-columns: 22% 1fr 22%; align-items: center; justify-items: center; height: 21cqw }
+    .route::before { content: ''; position: absolute; width: 80%; height: .3cqw; background: #465b72 }
+    .node { position: relative; font-weight: 700; background: #102037; border: .15cqw solid #42638a; padding: 2.4cqw 1cqw; width: 100%; text-align: center; border-radius: 1.8cqw; line-height: 1.4 }
+    .node.local { width: 55%; padding-block: 3cqw; background: #112f58; border-color: #88ccff; box-shadow: 0 0 5cqw #4994ff38 }
+    .local .gold { margin-top: 1.4cqw; font-size: 2.1cqw }
+    .route .packet { position: absolute; top: calc(50% - .38cqw); height: .76cqw; width: 5%; border-radius: 1cqw; background: var(--cyan); box-shadow: 0 0 1.8cqw #39edff; animation-name: travel; animation-duration: 1.45s; animation-timing-function: linear }
+    .route .return { --at: 2s; animation-direction: reverse; background: #fff; box-shadow: 0 0 2cqw #f6fcff }
+    @keyframes travel { 0% { left: 15%; opacity: 0 } 8%, 92% { opacity: 1 } 100% { left: 80%; opacity: 0 } }
+    .closing .brand { font-size: 9.5cqw; gap: 2.3cqw }
+    .closing code { font-size: 2.5cqw }
+    main { padding-top: 48px }
+    section { margin-bottom: 56px; scroll-margin-top: 22px }
+    .section-title { flex-wrap: wrap; gap: 6px; margin-bottom: 16px }
+    .section-title span { font-size: 14px; color: #475362 }
+    main h2 { font-size: clamp(24px,2.1vw,34px); line-height: 1.4; letter-spacing: -.03em }
+    .brief, .production { display: grid; grid-template-columns: 1fr 2.6fr; gap: 5% }
+    .brief p { font-size: clamp(17px,1.47vw,22px); line-height: 1.8; font-weight: 500 }
+    .brief b { color: #1347c7 }
+    ol { list-style: none; padding: 0; border-top: 2px solid var(--ink) }
+    .shot { display: grid; grid-template-columns: 17% 46% 31%; gap: 3%; align-items: start; padding: 22px 14px; border-bottom: 1px solid #cfd6de; font-size: 15px; line-height: 1.8 }
+    .shot button { text-align: left; font-weight: 700; font-size: 18px; line-height: 1.65 }
+    .shot button:hover { color: #1846b8; text-decoration: underline }
+    time { display: block; color: #2451b6; font-size: 14px; font-weight: 500 }
+    .shot.active { background: #e2ecff; box-shadow: inset 3px 0 #2251ca }
+    .shot p:last-child { color: #43516a }
+    .shot b { display: block; color: var(--ink); margin-bottom: 4px }
+    .production { padding-top: 24px; border-top: 2px solid var(--ink) }
+    .production p { color: #46505d; margin-top: 10px; font-size: 15px }
+    dt { font-size: 18px; font-weight: 650; margin-bottom: 6px }
+    dd { color: #394455; line-height: 1.8 }
+    dd + dt { padding-top: 18px; margin-top: 18px; border-top: 1px solid #d0d7de }
+    footer { border-top: 1px solid #d0d7de; padding: 25px 0 38px; flex-wrap: wrap; gap: 14px; font-size: 14px }
+    footer a { font-family: var(--mono); color: #20449f }
+    @media (max-width: 930px) {
+      .hero { display: block; padding: 36px 0 }
+      .intro { padding-bottom: 28px }
+      h1 { font-size: clamp(28px,5vw,43px); margin: 10px 0 14px; text-wrap: initial }
+      h1 br { display: none }
+      .intro p { max-width: 44em; font-size: 16px }
+      .brief, .production { grid-template-columns: 1fr; gap: 14px }
+      .shot { grid-template-columns: 19% 43% 32% }
+    }
+    @media (max-width: 680px) {
+      header { min-height: 60px }
+      .brand { font-size: 19px; gap: 7px }
+      .brand small { margin: 0; padding-left: 9px }
+      .brand small, nav { font-size: 12px }
+      nav { gap: 12px }
+      .hero { padding: 26px 0 }
+      .intro p { font-size: 14px }
+      h1 br { display: block }
+      h1 { font-size: clamp(25px,6.4vw,36px) }
+      .controls { gap: 9px; font-size: 12px; padding-top: 12px }
+      #play { padding: 7px 11px }
+      figcaption, #clock { font-size: 11px }
+      figcaption { margin-top: 8px }
+      main { padding-top: 35px }
+      section { margin-bottom: 35px }
+      .shot { display: block; padding: 16px 10px }
+      .shot button { width: 100%; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px }
+      .shot p:last-child { margin-top: 8px; font-size: 14px }
+      .shot b { display: inline; margin-right: 1em }
+      .section-title span { font-size: 13px }
+    }
+    @media (max-width: 420px) { nav a:last-child { display: none } }
+    @media (prefers-reduced-motion: reduce) {
+      .scene .appear, .scene .expand, .scene .motion { animation-duration: .001s }
+      .caps kbd.motion, .switch-stack .motion { animation-name: none }
+      .scene .packet { display: none }
+    }
+    @media print {
+      @page { margin: 15mm }
+      :root, .mast { background: white; color: black }
+      .wrap { width: 100% }
+      nav, figure, .mark, .section-title span { display: none }
+      .hero, .brief, .production { display: block; padding: 8px 0 }
+      .intro { padding: 0 }
+      header { min-height: 0 }
+      .intro small, .intro p, .intro b, .brand small, h1 span { color: black }
+      .intro p { max-width: none }
+      h1 br { display: none !important }
+      h1 { margin: 8px 0; font-size: 17pt }
+      main { padding-top: 8px }
+      section { margin-bottom: 14px }
+      .shot, .shot button, .intro p, .brief p, time { font-size: 10pt }
+      .shot { padding: 8px 0; break-inside: avoid }
+      .shot.active { background: white; box-shadow: none }
+      main h2 { font-size: 15pt }
+      .production { break-before: page }
+    }
+  </style>
+</head>
+<body>
+  <div class="mast">
+    <header class="wrap">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>opsbox <small>宣传片设计方案</small></div>
+      <nav aria-label="章节"><a href="#shots">分镜脚本</a><a href="#production">制作计划</a></nav>
+    </header>
+    <div class="hero wrap" id="preview">
+      <div class="intro">
+        <small>opsbox　/　开发者篇</small>
+        <h1>都用上 AI 编程了，<br>怎么还在<span>手动运维？</span></h1>
+        <p>AI 刚把代码打完包。你习惯性地按下 <b>Alt + Tab</b>，准备切到终端。停一下，试着在刚才的对话里接着说——</p>
+        <p style="margin-top:1em"><b>「把刚打好的包传到测试机，核对一下文件大小。」</b></p>
+        <a class="watch" href="../opsbox-应用界面版.mp4">播放成片 · OpenCode × opsbox · 40 秒</a>
+      </div>
+      <figure aria-label="宣传片动态分镜播放器">
+        <div id="film">
+          <div class="scene" id="build" hidden>
+            <div class="chat">
+              <div class="question">修好导出按钮，跑测试，打个包。</div>
+              <small class="blue">AI Agent</small>
+              <div class="editor">
+                <div class="motion">+ await exportReport(rows)</div>
+                <div class="motion blue" style="--at:.5s">✓ 24 tests passed</div>
+                <div class="motion" style="--at:1s">✓ web.zip　12 MiB</div>
+              </div>
+              <p class="result appear" style="--at:1.5s">已修复，测试通过。包打好了。 <i class="cursor"></i></p>
+            </div>
+          </div>
+          <div class="scene" id="switcher" style="--local:2s">
+            <h2>都用上 AI 编程了，<br>怎么还在<span class="hot">手动运维？</span></h2>
+            <div class="caps"><kbd class="motion">Alt</kbd><kbd class="motion">Tab</kbd></div>
+            <div class="switch-stack">
+              <code class="motion" style="--at:.4s;--from:15cqw">找文件</code><code class="motion" style="--at:.55s;--from:0cqw">SFTP 上传</code><code class="motion" style="--at:.7s;--from:-15cqw">SSH 核对</code>
+            </div>
+          </div>
+          <div class="scene" id="continue" hidden>
+            <div class="chat">
+              <p class="result motion">已修复，测试通过。包打好了。 <i class="cursor" data-until=".55"></i></p>
+              <div class="question appear" style="--at:.55s">把刚打好的包传到 staging，核对一下大小。</div>
+              <div class="pair appear" style="--at:1.7s"><span class="mark"></span><b>opsbox</b> <code class="blue">　sshctl　→　staging</code></div>
+            </div>
+          </div>
+          <div class="scene" id="transfer" hidden>
+            <div class="pair"><span class="mark"></span><b>opsbox</b><small>　SSH　/　staging</small></div>
+            <div class="transfer">
+              <div class="terminal"><span class="blue">›</span> sshctl upload staging <span class="blue">web.zip</span> /srv/web.zip</div>
+              <div class="progress"><i class="motion"></i></div>
+              <div class="terminal appear" style="--at:2s"><span class="blue">›</span> sshctl exec staging -- wc -c /srv/web.zip</div>
+              <div class="row sizes"><span class="appear" style="--at:2.35s">本机　12,582,912 B</span><span class="blue appear" style="--at:2.7s">远端　12,582,912 B</span></div>
+            </div>
+            <h2 class="appear" style="--at:3.1s">已传到测试机，<span class="blue">文件大小一致。</span></h2>
+          </div>
+          <div class="scene" id="save" hidden>
+            <h2>第一次用？先在 opsbox 里加台机器。</h2>
+            <div class="window expand">
+              <div class="row"><b>添加 SSH 连接</b><small>opsbox</small></div>
+              <div class="row field"><small>名称</small><code class="blue">staging</code><small>认证方式</small><b class="gold"><i class="key"></i> 私钥</b></div>
+              <div class="row"><small>执行策略　审计放行</small><div class="switch"><span class="action" data-until="1.8">保存</span><b class="gold appear" style="--at:1.8s">本机加密保存</b></div></div>
+            </div>
+            <p class="sub appear" style="--at:1.9s">给测试机取个名字，叫 <code class="blue">staging</code>。</p>
+          </div>
+          <div class="scene" id="install" hidden>
+            <h2>一键装好 CLI，<span class="blue">不用配 MCP。</span></h2>
+            <div class="window expand">
+              <b>AI CLI</b>
+              <div class="row field"><code class="appear" style="--at:.2s">sshctl</code><code class="appear" style="--at:.45s">sqlctl</code><code class="appear" style="--at:.7s">redisctl</code></div>
+              <div class="row">
+                <div class="switch"><small data-until="1.7">未安装</small><b class="action done appear" style="--at:1.7s">已安装</b></div>
+                <div class="switch"><b class="action" data-until="1.7">一键安装</b><b class="action done appear" style="--at:2s">已在 PATH</b></div>
+              </div>
+            </div>
+            <p class="sub appear" style="--at:2.2s">安装后，重开一个终端。</p>
+          </div>
+          <div class="scene" id="prompt" hidden>
+            <h2>把使用说明粘给 Agent。</h2>
+            <div class="window">
+              <div class="row"><b>复制给 AI Agent 的提示词</b><div class="switch"><span class="action" data-until="1.2">复制</span><span class="action done appear" style="--at:1.2s">已复制</span></div></div>
+              <div class="field"><small>只操作我指定的 opsbox 连接。用 sshctl connections list 查看连接……</small></div>
+            </div>
+            <div class="appear blue" style="--at:2.2s">AI Agent　·　已粘贴使用说明</div>
+          </div>
+          <div class="scene" id="flow" hidden>
+            <h2>Agent 用连接名，<span class="gold">私钥留在本机。</span></h2>
+            <div class="route">
+              <i class="packet" style="--at:.35s"></i><i class="packet return"></i>
+              <div class="node">AI Agent<br><small class="blue">sshctl</small></div>
+              <div class="node local">opsbox<div class="gold"><i class="key"></i> 本机认证</div></div>
+              <div class="node">测试机<br><code class="blue">staging</code></div>
+            </div>
+            <div class="sub" data-until="1.55">opsbox 在本机用私钥完成 SSH 认证。</div>
+            <div class="sub appear" style="--at:1.55s">opsbox 不把私钥发给 Agent、大模型或 API 中转站。</div>
+          </div>
+          <div class="scene" id="follow" hidden>
+            <div class="chat">
+              <small class="blue">AI Agent　·　已传到测试机，文件大小一致。</small>
+              <div class="question">顺便看看，盘还够用吗？</div>
+              <div class="editor appear" style="--at:.55s">› sshctl exec <span class="blue">staging</span> -- df -h /srv</div>
+              <p class="result appear" style="--at:1.3s">/srv 所在分区还剩 <span class="blue">68G</span>。 <i class="cursor"></i></p>
+            </div>
+          </div>
+          <div class="scene closing" id="end" hidden>
+            <div class="brand expand"><span class="mark" aria-hidden="true"></span>opsbox</div>
+            <h2>让写代码的 AI，也帮你管服务器。</h2>
+            <p class="sub">一键安装 CLI　·　免配 MCP　·　私钥本机加密</p>
+            <code class="blue">github.com/Aixbox/opsbox</code>
+            <small>Windows　/　macOS</small>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="play" type="button">播放分镜</button>
+          <input type="range" id="seek" aria-label="分镜进度（秒）" min="0" max="40" step="0.05" value="0">
+          <span id="clock">00 / 40 s</span>
+          <button id="sound" type="button" aria-pressed="true" aria-label="播放音效">音效开</button>
+        </div>
+        <figcaption><span id="scene-title">封面构图</span><span>动态分镜草案 · 模拟数据</span></figcaption>
+      </figure>
+    </div>
+  </div>
+  <main class="wrap">
+    <section class="brief">
+      <h2>那次没按完的切窗</h2>
+      <p>封面让两颗巨大的键帽占住右半屏，橙色的 <b>Tab</b> 已经压下一半。片中，观众会两次看到 Agent 说「包打好了」。第一次，满屏窗口抢着弹出来。倒放回同一帧，第二次，开发者只在对话框里多打了一句话。</p>
+    </section>
+    <section id="shots">
+      <div class="section-title"><h2>分镜脚本</h2><span>点击镜头名跳转预演　·　40 秒　·　中文动效字幕</span></div>
+      <ol>
+        <li class="shot" data-scene="build" data-start="0">
+          <button type="button">包打好了<time>00 – 03 s</time></button>
+          <p>第一帧就是开发者的要求。AI 修改导出按钮，测试变绿，生成 <code>web.zip</code>。镜头沿代码行下滑，在 Agent 回复末尾的光标上刹住。</p>
+          <p><b>修好导出按钮，跑测试，打个包。</b>代码、测试、打包各压一个鼓点，最后一声落在「好了」。</p>
+        </li>
+        <li class="shot" data-scene="switcher" data-start="3">
+          <button type="button">按到一半<time>03 – 07 s</time></button>
+          <p>镜头贴近键盘。Alt 压下，Tab 触底前悬停。文件夹、SFTP、SSH 窗口像扑克牌一样从键缝飞出。大字「手动运维？」落下，把所有窗口压停。最后半秒，窗口沿原轨迹倒退。</p>
+          <p><b>都用上 AI 编程了，怎么还在手动运维？</b>两声机械按键后骤静，倒放声将画面抽回对话框。</p>
+        </li>
+        <li class="shot" data-scene="continue" data-start="7">
+          <button type="button">接着说<time>07 – 11 s</time></button>
+          <p>回到「包打好了」那一行。光标向下跳一格，开发者继续发消息。连接名 <code>staging</code> 从气泡里滑到下一行，opsbox 的图标第一次出现。</p>
+          <p><b>把刚打好的包传到 staging，核对一下大小。</b>只听见一个清晰的回车声，随后音乐恢复。</p>
+        </li>
+        <li class="shot" data-scene="transfer" data-start="11">
+          <button type="button">传包与核对<time>11 – 16 s</time></button>
+          <p>Agent 调用 <code>sshctl upload</code>。opsbox 自动唤起对应终端。文件名拉出一条上传进度线，抵达右侧后展开第二条命令，读取远端字节数。两列数字对齐，回到对话框交代结果。</p>
+          <p><b>已传到测试机，文件大小一致。</b>两个 12,582,912 B 各落一声，左右声道合到中央。</p>
+        </li>
+        <li class="shot" data-scene="save" data-start="16">
+          <button type="button">首次接入<time>16 – 20 s</time></button>
+          <p>顺着 <code>staging</code> 回到它的来源。用户在 opsbox「添加 SSH 连接」中命名测试机，选择私钥认证并保存。名字变成青色，金钥匙扣在本机应用里。</p>
+          <p><b>第一次用？先在 opsbox 里加台机器。</b>短促的金属扣合声与「本机加密保存」同帧出现。</p>
+        </li>
+        <li class="shot" data-scene="install" data-start="20">
+          <button type="button">一键安装<time>20 – 24 s</time></button>
+          <p>点右上角「AI CLI」里的「一键安装」。<code>sshctl</code>、<code>sqlctl</code>、<code>redisctl</code> 依次点亮。「已安装」「已在 PATH」浮现。旧终端合上，新终端展开。</p>
+          <p><b>一键装好 CLI，不用配 MCP。</b>同一声点击分出三个音高，分别对应 SSH、数据库和 Redis。</p>
+        </li>
+        <li class="shot" data-scene="prompt" data-start="24">
+          <button type="button">复制提示词<time>24 – 28 s</time></button>
+          <p>SSH 连接页滑到「复制给 AI Agent 的提示词」。点「复制」，整段使用说明从 opsbox 滑入能调用本机终端的编程 Agent。放大提示词里的 <code>sshctl</code>。</p>
+          <p><b>把使用说明粘给 Agent。</b>复制与粘贴的两下短音从左声道移到右声道。</p>
+        </li>
+        <li class="shot" data-scene="flow" data-start="28">
+          <button type="button">私钥留本机<time>28 – 33 s</time></button>
+          <p>镜头拉开，左侧是 Agent，中间是本机 opsbox，右侧是测试机。请求以青色光点向右传递，白色结果向左返回。金钥匙保持原位，opsbox 用它完成 SSH 认证。</p>
+          <p><b>Agent 用连接名，私钥留在本机。</b>降低配乐音量。字幕明确写出「opsbox 不把私钥发给 Agent、大模型或 API 中转站」。</p>
+        </li>
+        <li class="shot" data-scene="follow" data-start="33">
+          <button type="button">再问一句<time>33 – 36 s</time></button>
+          <p>切回第一个对话框。用户顺口问磁盘还够不够用。Agent 复用刚才的连接，查出 <code>/srv</code> 所在分区还剩 68G。输入光标向右倒下，变成下划线。</p>
+          <p><b>顺便看看，盘还够用吗？</b>回车声与第七秒呼应，这一次镜头直接走向结果。</p>
+        </li>
+        <li class="shot" data-scene="end" data-start="36">
+          <button type="button">品牌落款<time>36 – 40 s</time></button>
+          <p>终端提示符与下划线扣成蓝色应用图标。项目名、主句、GitHub 地址和平台信息同屏定住，留出三秒阅读时间。</p>
+          <p><b>让写代码的 AI，也帮你管服务器。</b>片头的两声切窗按键，在这里合成一个完整和弦。</p>
+        </li>
+      </ol>
+    </section>
+    <section class="production" id="production">
+      <div><h2>制作计划</h2><p>40 秒横屏宣传片，中文动效字幕，无旁白。正式成片采用 4K、60 fps，配原创电子节奏与操作音效。</p></div>
+      <dl>
+        <dt>先做两次「包打好了」之间的四秒</dt>
+        <dd>用 Three.js 制作米白 Alt 键与亮橙 Tab 键，侧光扫过磨砂表面。按键下沉时，从两键之间弹出窗口。第 6.5 秒反转窗口轨迹，第 7 秒准确回到光标。片头、倒放、片尾共用两次按键的音色。</dd>
+        <dt>把产品动作和 Agent 对话接在一起</dt>
+        <dd>用 Remotion 分层制作对话框、opsbox 表单、CLI 面板和终端。青蓝色沿着 <code>web.zip</code> 和 <code>staging</code> 移动，金色只给私钥。产品界面保持当前深色主题，标题用思源黑体重字重，命令用 IBM Plex Mono。片尾采用 <code>build/logo.png</code>。</dd>
+        <dt>按真实工作流校对</dt>
+        <dd>演示使用虚构的测试机，SSH 连接已启用「审计放行」。先演日常使用，再回看首次配置。通过已打包的 opsbox 安装 CLI，重开终端，复制提示词给 Agent。按 SSH 上传和命令执行接口重建工具调用。12 MiB 与 12,582,912 字节对应，核对范围为文件大小。</dd>
+        <dt>核对内容并导出</dt>
+        <dd>检查字幕阅读时长、窗口运动轨迹、私钥锚点与声音切点。正式交付一支 MP4，核验 2400 帧、3840 × 2160、H.264、AAC 立体声 48 kHz，确认音画同步及完整解码。</dd>
+      </dl>
+    </section>
+    <footer><span>opsbox　·　Windows / macOS</span><a href="https://github.com/Aixbox/opsbox">github.com/Aixbox/opsbox ↗</a></footer>
+  </main>
+  <script>
+    const film = document.querySelector('#film');
+    const play = document.querySelector('#play');
+    const seek = document.querySelector('#seek');
+    const clock = document.querySelector('#clock');
+    const sound = document.querySelector('#sound');
+    const title = document.querySelector('#scene-title');
+    const duration = Number(seek.max);
+    const shots = Array.from(document.querySelectorAll('.shot'), row => ({
+      row,
+      start: Number(row.dataset.start),
+      panel: document.getElementById(row.dataset.scene),
+      button: row.querySelector('button'),
+    }));
+    const cover = document.querySelector('#switcher');
+    let active;
+    let cursor = 0;
+    let startedAt = 0;
+    let animation = null;
+    let audio;
+    let output;
+    let lastBeat = -1;
+
+    function show(seconds) {
+      cursor = Math.min(seconds, duration);
+      const shot = shots.findLast(item => cursor >= item.start);
+      if (active !== shot) {
+        if (!active) cover.hidden = true;
+        if (active) {
+          active.panel.hidden = true;
+          active.row.classList.remove('active');
+          active.button.removeAttribute('aria-current');
+        }
+        shot.panel.hidden = false;
+        shot.row.classList.add('active');
+        shot.button.setAttribute('aria-current', 'true');
+        title.textContent = shot.button.firstChild.textContent;
+        active = shot;
+      }
+      const local = cursor - shot.start;
+      shot.panel.style.setProperty('--local', `${local}s`);
+      for (const item of shot.panel.querySelectorAll('[data-until]')) {
+        item.hidden = local >= Number(item.dataset.until);
+      }
+      seek.value = cursor;
+      clock.textContent = `${String(Math.floor(cursor)).padStart(2, '0')} / ${duration} s`;
+    }
+
+    // The 120 BPM sketch uses half-beats for the key press and rewind cues.
+    function enableAudio() {
+      if (sound.getAttribute('aria-pressed') !== 'true' || !window.AudioContext) return;
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') audio.resume();
+      output = audio.createGain();
+      output.connect(audio.destination);
+    }
+    function silence() {
+      output?.disconnect();
+      output = null;
+    }
+    function note(pitch, end, length, volume, type = 'sine') {
+      const at = audio.currentTime;
+      const tone = audio.createOscillator();
+      const level = audio.createGain();
+      tone.type = type;
+      tone.frequency.setValueAtTime(pitch, at);
+      tone.frequency.exponentialRampToValueAtTime(end, at + length * .75);
+      level.gain.setValueAtTime(0, at);
+      level.gain.linearRampToValueAtTime(volume, at + .006);
+      level.gain.exponentialRampToValueAtTime(.0001, at + length);
+      tone.connect(level).connect(output);
+      tone.start(at);
+      tone.stop(at + length);
+    }
+    function playBeat() {
+      const beat = Math.floor(cursor * 4);
+      if (!output || lastBeat === beat) return;
+      lastBeat = beat;
+      const time = beat / 4;
+      if (time >= 3 && time < 7) {
+        if (time === 3 || time === 3.25) note(1200, 132, .14, .22, 'triangle');
+        if (time === 6.5) note(110, 1300, .5, .16, 'triangle');
+        return;
+      }
+      if (time >= 36) {
+        if (time === 36) {
+          for (const pitch of [98, 196, 246.94, 293.66, 440]) note(pitch, pitch, 3.4, .09);
+        }
+        return;
+      }
+      if ([7.5, 14, 17.75, 25.25, 26.25, 33.5].includes(time)) note(1480, 190, .1, .13,'triangle');
+      if (time >= 21.5 && time <= 22) {
+        const pitch = [392, 493.88, 587.33][beat - 86];
+        note(pitch, pitch, .52, .12);
+      }
+      const volume = time >= 28 && time < 33 ? .045 : .12;
+      if (beat % 4 === 0) note(154, 52, .32, volume * 1.5);
+      if (beat % 2 === 0) {
+        const pitch = [196, 293.66, 392, 440, 392, 293.66, 246.94, 293.66][beat / 2 % 8];
+        note(pitch, pitch, .36, volume * .55, 'triangle');
+      }
+    }
+    function pause() {
+      cancelAnimationFrame(animation);
+      silence();
+      animation = null;
+      play.textContent = cursor >= duration ? '重新播放' : '播放分镜';
+    }
+    function tick(now) {
+      show(Math.max(0, (now - startedAt) / 1000));
+      if (cursor >= duration) return pause();
+      playBeat();
+      animation = requestAnimationFrame(tick);
+    }
+    function start(seconds) {
+      pause();
+      enableAudio();
+      show(seconds);
+      lastBeat = -1;
+      startedAt = performance.now() - cursor * 1000;
+      play.textContent = '暂停';
+      animation = requestAnimationFrame(tick);
+    }
+    play.addEventListener('click', () => {
+      if (animation !== null) pause();
+      else start(cursor >= duration ? 0 : cursor);
+    });
+    seek.addEventListener('input', () => {
+      show(Number(seek.value));
+      if (animation !== null) startedAt = performance.now() - cursor * 1000;
+      else pause();
+    });
+    sound.addEventListener('click', () => {
+      const enabled = sound.getAttribute('aria-pressed') !== 'true';
+      sound.setAttribute('aria-pressed', String(enabled));
+      sound.textContent = enabled ? '音效开' : '音效关';
+      if (enabled && animation !== null) enableAudio();
+      else silence();
+    });
+    for (const shot of shots) {
+      shot.button.addEventListener('click', () => {
+        film.scrollIntoView({block:'center'});
+        start(shot.start);
+      });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pause();
+    });
+  </script>
+</body>
+</html>
