@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>都用上 AI 编程了，怎么还在手动运维？｜opsbox 宣传片设计方案</title>
+  <title>让 AI Agent 通过 CLI 操作服务器，私钥留在本机｜opsbox</title>
   <style>
     :root {
       --ink: #10151f;
@@ -43,10 +43,15 @@
     .intro { padding-bottom: 4% }
     .intro small { font: 600 14px/1.5 var(--mono); color: var(--cyan) }
     h1 { font-size: clamp(26px,3.18vw,47px); line-height: 1.34; letter-spacing: -.045em; margin: 18px 0 22px }
-    h1 span { color: var(--alert) }
+    h1 span { color: var(--gold) }
     .intro p { color: #c1cce0; font-size: clamp(14px,1.15vw,18px); line-height: 1.85; max-width: 25em }
     .intro b { font-weight: 600; color: #fff }
     .watch { display: inline-block; margin-top: 1.25em; color: var(--cyan); font-weight: 650 }
+    #cut { display: block; width: 100%; aspect-ratio: 16/9; background: #071020; border-radius: 12px }
+    #chapters { display: flex; gap: 8px 18px; flex-wrap: wrap; margin: 14px 0 10px; font-size: 14px; color: #c1cce0 }
+    #chapters button:hover, #chapters button[aria-current] { color: var(--cyan); text-decoration: underline; text-underline-offset: 5px }
+    #chapters time { display: inline; color: inherit; font: 13px var(--mono); margin-right: 5px }
+    #draft { color: var(--cyan); font-size: 14px; text-decoration: underline; text-underline-offset: 4px }
     figure { min-width: 0 }
     .controls { gap: 14px; padding-top: 17px; font-size: 14px }
     #play { background: #f5f8ff; color: #071322; border-radius: 22px; padding: 7px 16px; font-weight: 650; flex-shrink: 0 }
@@ -238,18 +243,35 @@
 <body>
   <div class="mast">
     <header class="wrap">
-      <div class="brand"><span class="mark" aria-hidden="true"></span>opsbox <small>宣传片设计方案</small></div>
-      <nav aria-label="章节"><a href="#shots">分镜脚本</a><a href="#production">制作计划</a></nav>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>opsbox <small>应用界面版</small></div>
+      <nav aria-label="章节"><a href="#workflow">工作原理</a><a href="#production">制作说明</a></nav>
     </header>
     <div class="hero wrap" id="preview">
       <div class="intro">
-        <small>opsbox　/　开发者篇</small>
-        <h1>都用上 AI 编程了，<br>怎么还在<span>手动运维？</span></h1>
-        <p>AI 刚把代码打完包。你习惯性地按下 <b>Alt + Tab</b>，准备切到终端。停一下，试着在刚才的对话里接着说——</p>
-        <p style="margin-top:1em"><b>「把刚打好的包传到测试机，核对一下文件大小。」</b></p>
-        <a class="watch" href="../opsbox-应用界面版.mp4">播放成片 · OpenCode × opsbox · 40 秒</a>
+        <small>opsbox　/　AI Agent 与 SSH</small>
+        <h1>让 AI 操作服务器，<br><span>私钥留在本机。</span></h1>
+        <p>AI Agent 调用电脑上的命令行工具 <b>sshctl</b>，由本机的 <b>opsbox</b> 通过 SSH 连接服务器、转发命令。</p>
+        <p style="margin-top:1em">大模型能看到查询结果，看不到你保存在 opsbox 里的 SSH 私钥。</p>
+        <a class="watch" href="../opsbox-应用界面版.mp4">单独播放成片 · 中文旁白 · 96 秒</a>
       </div>
-      <figure aria-label="宣传片动态分镜播放器">
+      <figure aria-label="宣传片与动态分镜">
+        <div id="release">
+          <video id="cut" controls playsinline preload="metadata" aria-label="opsbox 应用界面版，演示使用模拟数据" src="../opsbox-应用界面版.mp4"></video>
+          <div id="chapters" role="group" aria-label="跳转到成片章节">
+            <button data-at="0"><time>0:00</time>AI Agent 操作服务器</button>
+            <button data-at="7.5"><time>0:07.5</time>CLI 与 SSH 分工</button>
+            <button data-at="17.5"><time>0:17.5</time>保存测试机连接</button>
+            <button data-at="27.5"><time>0:27.5</time>向 Agent 提问</button>
+            <button data-at="37.5"><time>0:37.5</time>调用 sshctl</button>
+            <button data-at="46"><time>0:46</time>opsbox 中转</button>
+            <button data-at="57"><time>0:57</time>服务器执行命令</button>
+            <button data-at="65"><time>1:05</time>结果返回对话</button>
+            <button data-at="72.5"><time>1:12.5</time>私钥加密保存在本机</button>
+            <button data-at="82"><time>1:22</time>大模型能看到什么</button>
+            <button data-at="88"><time>1:28</time>opsbox</button>
+          </div>
+        </div>
+        <div id="sketch" hidden>
         <div id="film">
           <div class="scene" id="build" hidden>
             <div class="chat">
@@ -349,17 +371,31 @@
           <span id="clock">00 / 40 s</span>
           <button id="sound" type="button" aria-pressed="true" aria-label="播放音效">音效开</button>
         </div>
-        <figcaption><span id="scene-title">封面构图</span><span>动态分镜草案 · 模拟数据</span></figcaption>
+        </div>
+        <figcaption><span id="scene-title">应用界面版 · 模拟数据</span><button id="draft" type="button">查看 40 秒分镜草案</button></figcaption>
       </figure>
     </div>
   </div>
   <main class="wrap">
-    <section class="brief">
-      <h2>那次没按完的切窗</h2>
-      <p>封面让两颗巨大的键帽占住右半屏，橙色的 <b>Tab</b> 已经压下一半。片中，观众会两次看到 Agent 说「包打好了」。第一次，满屏窗口抢着弹出来。倒放回同一帧，第二次，开发者只在对话框里多打了一句话。</p>
+    <section class="brief" id="workflow">
+      <h2>一条命令，谁来执行？</h2>
+      <p>你问「使用 sshctl CLI 帮我看看，测试机 staging 还剩多少磁盘空间？」Agent 在本机调用 <code>sshctl exec staging -- df -h /srv</code>。<b>staging 是连接名</b>，opsbox 据此找到你保存的 SSH 连接，按策略把 <code>df -h /srv</code> 发给服务器执行。查询结果再经 opsbox 和 CLI 返回对话。整个过程无需把私钥交给大模型。</p>
+    </section>
+    <section class="production" id="production">
+      <div><h2>制作说明</h2><p>96 秒，4K、60 fps。中文合成旁白，可选中文字幕，原创配乐与操作音效。</p></div>
+      <dl>
+        <dt>用一条查询串起全片</dt>
+        <dd>片中的 OpenCode 代表可调用本机命令行的 AI Agent。演示使用虚构测试机和模拟数据，部分界面为演示重绘。首次使用时，在 opsbox 配置 SSH 连接，安装 AI CLI，重开终端，把「连接」页的使用说明粘贴给 Agent。</dd>
+        <dt>蓝色送出命令，绿色带回结果</dt>
+        <dd>画面从左到右依次是 AI Agent、本机 opsbox 和服务器。金色钥匙代表本机加密保存的 SSH 私钥，opsbox 在本机完成认证。</dd>
+        <dt>视觉素材</dt>
+        <dd>使用 Magpie Image 结合项目图标生成六组 4K 素材。成片包含 5,760 帧、11 个章节，可在上方直接跳转。早期的 40 秒上传演示另存为互动分镜草案。</dd>
+      </dl>
     </section>
     <section id="shots">
-      <div class="section-title"><h2>分镜脚本</h2><span>点击镜头名跳转预演　·　40 秒　·　中文动效字幕</span></div>
+      <details>
+      <summary style="cursor:pointer">展开初版分镜草案 · 40 秒上传演示</summary>
+      <div class="section-title"><h2>初版分镜草案</h2><span>点击镜头名预演原始构思　·　40 秒</span></div>
       <ol>
         <li class="shot" data-scene="build" data-start="0">
           <button type="button">包打好了<time>00 – 03 s</time></button>
@@ -412,19 +448,7 @@
           <p><b>让写代码的 AI，也帮你管服务器。</b>片头的两声切窗按键，在这里合成一个完整和弦。</p>
         </li>
       </ol>
-    </section>
-    <section class="production" id="production">
-      <div><h2>制作计划</h2><p>40 秒横屏宣传片，中文动效字幕，无旁白。正式成片采用 4K、60 fps，配原创电子节奏与操作音效。</p></div>
-      <dl>
-        <dt>先做两次「包打好了」之间的四秒</dt>
-        <dd>用 Three.js 制作米白 Alt 键与亮橙 Tab 键，侧光扫过磨砂表面。按键下沉时，从两键之间弹出窗口。第 6.5 秒反转窗口轨迹，第 7 秒准确回到光标。片头、倒放、片尾共用两次按键的音色。</dd>
-        <dt>把产品动作和 Agent 对话接在一起</dt>
-        <dd>用 Remotion 分层制作对话框、opsbox 表单、CLI 面板和终端。青蓝色沿着 <code>web.zip</code> 和 <code>staging</code> 移动，金色只给私钥。产品界面保持当前深色主题，标题用思源黑体重字重，命令用 IBM Plex Mono。片尾采用 <code>build/logo.png</code>。</dd>
-        <dt>按真实工作流校对</dt>
-        <dd>演示使用虚构的测试机，SSH 连接已启用「审计放行」。先演日常使用，再回看首次配置。通过已打包的 opsbox 安装 CLI，重开终端，复制提示词给 Agent。按 SSH 上传和命令执行接口重建工具调用。12 MiB 与 12,582,912 字节对应，核对范围为文件大小。</dd>
-        <dt>核对内容并导出</dt>
-        <dd>检查字幕阅读时长、窗口运动轨迹、私钥锚点与声音切点。正式交付一支 MP4，核验 2400 帧、3840 × 2160、H.264、AAC 立体声 48 kHz，确认音画同步及完整解码。</dd>
-      </dl>
+      </details>
     </section>
     <footer><span>opsbox　·　Windows / macOS</span><a href="https://github.com/Aixbox/opsbox">github.com/Aixbox/opsbox ↗</a></footer>
   </main>
@@ -450,6 +474,70 @@
     let audio;
     let output;
     let lastBeat = -1;
+
+    const cut = document.querySelector('#cut');
+    // Some browsers ignore MP4 mov_text. Make the same optional cues available offline.
+    const narration = [
+      [0.69, 3.92, "想让 AI 用命令行操作服务器，"],
+      [3.94, 6.56, "就得把私钥交给大模型吗？"],
+      [8.04, 11.72, "不用。助手调用本机的命令行工具，"],
+      [11.74, 16.05, "由 opsbox 通过 SSH 连接服务器。"],
+      [18.06, 22.22, "你看，先在 opsbox 里加一台测试机。"],
+      [22.24, 27.22, "给这条 SSH 连接起个名字，就叫 staging。"],
+      [27.94, 29.13, "你可以这样问："],
+      [29.15, 33.37, "使用 sshctl CLI 帮我看看，"],
+      [33.39, 36.83, "测试机 staging 还剩多少磁盘空间？"],
+      [38.13, 41.04, "这条命令，交给助手来写。"],
+      [41.06, 45.7, "中间是连接名，后面是服务器要执行的命令。"],
+      [46.47, 50.86, "命令行工具先把请求交给本机的 opsbox。"],
+      [50.88, 56.74, "它按名字找到这条 SSH 连接，再把命令发到测试机上。"],
+      [57.75, 60.55, "测试机一查，结果出来了。"],
+      [60.57, 64.06, "这个分区，还剩 68G。"],
+      [65.95, 68.15, "结果沿原路返回。"],
+      [68.17, 71.59, "回到刚才的对话里，答案就在这儿。"],
+      [73.01, 74.8, "那私钥放哪儿呢？"],
+      [74.82, 77.93, "就加密存在你自己的电脑上。"],
+      [77.95, 81.74, "需要认证时，opsbox 在本机完成。"],
+      [82.76, 85.18, "大模型能看到查询结果，"],
+      [85.2, 87.12, "看不到你的私钥。"],
+      [88.71, 92.3, "opsbox。让 AI 操作服务器，"],
+      [92.32, 95.04, "把私钥留在自己的电脑上。"],
+    ];
+    function enableCaptions() {
+      if (cut.textTracks.length || !window.VTTCue) return;
+      const track = cut.addTextTrack('subtitles', '简体中文', 'zh-CN');
+      track.mode = 'hidden';
+      for (const cue of narration) track.addCue(new VTTCue(...cue));
+      track.mode = 'disabled';
+    }
+    if (cut.readyState >= 1) enableCaptions();
+    else cut.addEventListener('loadedmetadata', enableCaptions, {once: true});
+    const release = document.querySelector('#release');
+    const sketch = document.querySelector('#sketch');
+    const toggle = document.querySelector('#draft');
+    const chapters = [...document.querySelectorAll('#chapters button')];
+    function selectVersion(draft) {
+      if (draft) cut.pause();
+      else pause();
+      release.hidden = draft;
+      sketch.hidden = !draft;
+      toggle.textContent = draft ? '返回 96 秒成片' : '查看 40 秒分镜草案';
+      title.textContent = draft ? (active?.button.firstChild.textContent ?? '封面构图') : '应用界面版 · 模拟数据';
+    }
+    toggle.addEventListener('click', () => selectVersion(sketch.hidden));
+    for (const chapter of chapters) {
+      chapter.addEventListener('click', () => {
+        cut.currentTime = Number(chapter.dataset.at);
+        cut.play().catch(() => { title.textContent = '请点击播放器或单独播放成片'; });
+      });
+    }
+    cut.addEventListener('timeupdate', () => {
+      const current = chapters.findLast(item => cut.currentTime >= Number(item.dataset.at));
+      const previous = document.querySelector('#chapters [aria-current]');
+      if (previous === current) return;
+      previous?.removeAttribute('aria-current');
+      current?.setAttribute('aria-current', 'true');
+    });
 
     function show(seconds) {
       cursor = Math.min(seconds, duration);
@@ -569,6 +657,7 @@
     });
     for (const shot of shots) {
       shot.button.addEventListener('click', () => {
+        selectVersion(true);
         film.scrollIntoView({block:'center'});
         start(shot.start);
       });

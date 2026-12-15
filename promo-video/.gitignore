@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+/picture.mp4
+/score.wav
+/chapters.txt
+/master.mp4
+/relay/*.part
