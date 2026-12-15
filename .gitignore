@@ -1,5 +1,6 @@
 # 构建产物
 frontend/dist/
+/_site/
 build/bin/
 build/dmg/
 

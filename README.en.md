@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey)
 
-[简体中文](README.md) · English
+[Website](https://aixbox.github.io/opsbox/en.html) · [Playground](https://aixbox.github.io/opsbox/en.html#demo) · [Download](https://aixbox.github.io/opsbox/en.html#download) · [简体中文](README.md)
 
 </div>
 
@@ -21,8 +21,6 @@ opsbox is a Windows / macOS desktop app that runs entirely on your own machine �
 - **Full audit trail**: command, status, duration and exit code are all recorded; command output is encrypted at rest and retained per-day
 
 Tech stack: Wails v2 (Go + WebView) · Gin · SQLite (pure-Go modernc driver) · React 19 + HeroUI 3 + Tailwind 4.
-
-<!-- TODO: screenshots of the main UI (connections page, pending-approvals panel, logs page) go here -->
 
 ## How It Works
 
@@ -112,6 +110,10 @@ wails build                     # build to build/bin/opsbox.exe (Windows)
 | macOS | `scripts/build-all.sh [v0.2.0]` | `build/dmg/opsbox-<version>-macos.dmg` + `build/dmg/opsbox-<version>-macos-portable.zip` (universal: Apple Silicon + Intel) |
 
 Both scripts first build the three CLIs and embed them into the app. macOS builds must run on a mac (Wails needs the macOS SDK and cannot cross-compile from Windows); without a mac, push a `v*` tag and GitHub Actions (`.github/workflows/release.yml`) will build on both windows + macos runners and publish the Release automatically.
+
+### Website
+
+The [website](site/) is separate from the desktop UI. With Node.js 22 and the GitHub CLI installed, run `node site/build.mjs` from the repository root to generate `_site/` using the latest stable release. The [Pages workflow](.github/workflows/pages.yml) deploys on pushes to `main`, published releases and successful tag builds. You can also run it manually in Actions.
 
 ## Roadmap
 

@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey)
 
-简体中文 · [English](README.en.md)
+[官网](https://aixbox.github.io/opsbox/) · [交互演示](https://aixbox.github.io/opsbox/#demo) · [下载](https://aixbox.github.io/opsbox/#download) · [English](README.en.md)
 
 </div>
 
@@ -23,8 +23,6 @@ opsbox 是一个 Windows / macOS 桌面应用，**无需部署服务器**，单�
 - **审计可回溯**：命令、状态、耗时、退出码全量落库，输出加密存储、按天保留
 
 技术栈：Wails v2（Go + WebView）· Gin · SQLite（modernc 纯 Go 驱动）· React 19 + HeroUI 3 + Tailwind 4。
-
-<!-- TODO: 建议在此放一张主界面截图（SSH 连接页 + 待批准面板 + 日志页各一） -->
 
 ## 使用说明
 
@@ -118,6 +116,10 @@ wails build                     # 出包 build/bin/opsbox.exe（Windows）
 两个脚本都会先构建三个 CLI 内嵌进应用。macOS 构建必须在 mac 上进行（Wails 依赖 macOS SDK，无法从 Windows 交叉编译）；Windows 上拿不到 mac 时，推送 `v*` 标签即可由 GitHub Actions（`.github/workflows/release.yml`）在 windows + macos 双平台上自动出包并发布 Release。
 
 推送 / PR 会触发 CI（`.github/workflows/ci.yml`）：`go vet`、`staticcheck`、`go test ./...`、前端 `tsc + vite` 构建，保证测试与静态检查在合并前跑过。
+
+### 官网
+
+[官网源码](site/) 独立于桌面端。安装 Node.js 22 与 GitHub CLI 后，在仓库根目录运行 `node site/build.mjs`，即可按最新正式版生成 `_site/`。推送到 `main`、发布 GitHub Release 或完成标签发布构建时，[Pages 工作流](.github/workflows/pages.yml) 会重新构建并部署，也可以在 Actions 中手动运行。
 
 ## 路线
 
