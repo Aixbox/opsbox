@@ -103,7 +103,7 @@ export function render({ lang, version, downloads, repo }) {
         <p>${en ? intro : intro.replace('。凭证', '。<br>凭证')}</p>
         <div class="actions">
           ${cta}
-          <a class="button movie" href="./assets/demo.mp4">${icon('circle-play')}${t('观看演示','Watch demo')}</a>
+          <a class="button movie" href="./assets/sshctl.mp4">${icon('circle-play')}${t('观看宣传片','Watch video')}</a>
         </div>
         <div class="system">${icon('windows')}Windows <i></i> ${icon('apple')}macOS <i></i> ${t('MIT 开源', 'MIT License')}</div>
       </div>
@@ -214,8 +214,11 @@ export function render({ lang, version, downloads, repo }) {
   <a href="#top" aria-label="${t('回到顶部','Back to top')}">${icon('arrow-up')}</a>
 </footer>
 <dialog aria-labelledby="movie-title">
-  <div><strong id="movie-title">${t('opsbox 应用演示','opsbox demo (中文)')}</strong><button aria-label="${t('关闭','Close')}">${icon('x')}</button></div>
-  <video controls playsinline preload="none" aria-label="${t('OpenCode 与 opsbox 协作演示','OpenCode and opsbox walkthrough')}"></video>
+  <div><strong id="movie-title">${t('都用上 AI 编程了，你还在手动 SSH 运维？','Still managing SSH by hand?')}</strong><button aria-label="${t('关闭','Close')}">${icon('x')}</button></div>
+  <video controls playsinline preload="none" data-poster="./assets/sshctl.jpg" aria-label="${t('用 sshctl 查询测试机的剩余磁盘空间','Check free disk space with sshctl')}">
+    <track kind="subtitles" src="./assets/sshctl.zh.vtt" srclang="zh-CN" label="简体中文">
+    <track kind="subtitles" src="./assets/sshctl.en.vtt" srclang="en" label="English"${en ? ' default' : ''}>
+  </video>
 </dialog>
 </body>
 </html>`;

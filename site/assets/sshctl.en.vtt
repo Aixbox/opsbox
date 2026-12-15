@@ -1,0 +1,99 @@
+WEBVTT
+
+1
+00:00:00.690 --> 00:00:03.920
+If I want AI to run commands on my server,
+
+2
+00:00:03.940 --> 00:00:06.560
+do I have to give the model my private key?
+
+3
+00:00:08.040 --> 00:00:11.720
+No. The assistant calls a local CLI tool,
+
+4
+00:00:11.740 --> 00:00:16.050
+and opsbox connects to the server over SSH.
+
+5
+00:00:18.060 --> 00:00:22.220
+First, add a test server in opsbox.
+
+6
+00:00:22.240 --> 00:00:27.220
+Give the SSH connection a name. Let’s call it staging.
+
+7
+00:00:27.940 --> 00:00:29.130
+Now you can ask:
+
+8
+00:00:29.150 --> 00:00:33.370
+“Use the sshctl CLI to check
+
+9
+00:00:33.390 --> 00:00:36.830
+how much disk space is left on staging.”
+
+10
+00:00:38.130 --> 00:00:41.040
+The assistant writes the command.
+
+11
+00:00:41.060 --> 00:00:45.700
+The connection name goes in the middle,
+followed by the command to run on the server.
+
+12
+00:00:46.470 --> 00:00:50.860
+The CLI sends the request to opsbox on your machine.
+
+13
+00:00:50.880 --> 00:00:56.740
+It finds the SSH connection by name
+and sends the command to the test server.
+
+14
+00:00:57.750 --> 00:01:00.550
+The server checks the disk and sends back the result.
+
+15
+00:01:00.570 --> 00:01:04.060
+This partition has 68 GB left.
+
+16
+00:01:05.950 --> 00:01:08.150
+The result travels back the same way.
+
+17
+00:01:08.170 --> 00:01:11.590
+And there’s the answer, right in the chat.
+
+18
+00:01:13.010 --> 00:01:14.800
+So where’s the private key?
+
+19
+00:01:14.820 --> 00:01:17.930
+It’s stored on your own computer, encrypted.
+
+20
+00:01:17.950 --> 00:01:21.740
+When authentication is needed, opsbox handles it locally.
+
+21
+00:01:22.760 --> 00:01:25.180
+The model sees the result,
+
+22
+00:01:25.200 --> 00:01:27.120
+but never sees your private key.
+
+23
+00:01:28.710 --> 00:01:32.300
+opsbox. Let AI manage your servers.
+
+24
+00:01:32.320 --> 00:01:35.040
+Keep your private key on your computer.

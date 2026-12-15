@@ -71,7 +71,10 @@ const movie = $('video');
 $('.movie').onclick = event => {
   event.preventDefault();
   dialog.showModal();
-  if (!movie.src) movie.src = event.currentTarget.href;
+  if (!movie.src) {
+    movie.poster = movie.dataset.poster;
+    movie.src = event.currentTarget.href;
+  }
   movie.play().catch(() => {}); // Native controls remain available if autoplay is denied.
 };
 $('dialog button').onclick = () => dialog.close();
