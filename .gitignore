@@ -25,5 +25,3 @@ bin/
 # CLI 嵌入构建产物（Windows exe / mac universal 裸名二进制；README.md 是 embed 占位，保留）
 internal/climgr/clis/*
 !internal/climgr/clis/README.md
-
-remotion-video/
