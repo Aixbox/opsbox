@@ -70,7 +70,12 @@ export function TitleBar({ onOpenSettings, onOpenCli }: { onOpenSettings: () => 
           AI CLI
         </Button>
       </div>
-      <div className="flex shrink-0 items-stretch">
+      {/* 窗口控制不算弹窗外点击，按下鼠标时也不抢走表单焦点。 */}
+      <div
+        className="flex shrink-0 items-stretch"
+        data-react-aria-top-layer=""
+        onMouseDown={(event) => event.preventDefault()}
+      >
         <CaptionButton label="最小化" onClick={() => void desktopApi.windowMinimise()}>
           <Minus size={16} strokeWidth={1.5} />
         </CaptionButton>
