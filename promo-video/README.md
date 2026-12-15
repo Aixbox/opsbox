@@ -1,6 +1,6 @@
 # opsbox 应用界面版 · 视频工程
 
-[96 秒成片](../opsbox-应用界面版.mp4) · [互动项目页](../docs/promo-video-plan.html)
+[96 秒成片](../opsbox-应用界面版.mp4) · [互动项目页](../docs/promo-video-plan.html) · [标题、简介与发布文案](发布文案.md)
 
 通过一次磁盘空间查询演示 AI Agent 如何调用本机 `sshctl`，由 opsbox 通过 SSH 转发命令，并将结果返回对话。演示使用模拟数据。将仓库克隆到本地后，直接用浏览器打开项目页即可按章节播放。
 
